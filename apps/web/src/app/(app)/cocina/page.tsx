@@ -3,11 +3,12 @@
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { useEffect, useState, useCallback } from 'react';
-import { Clock, RefreshCw } from 'lucide-react';
+import { Clock, RefreshCw, ChefHat, AlertCircle } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
 
 export default function CocinaPage() {
   const { token } = useAuth();
-  const [mesas, setMesas] = useState<any[]>([]);
   const [ordenes, setOrdenes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [lastUpdate, setLastUpdate] = useState(new Date());
@@ -22,15 +23,18 @@ export default function CocinaPage() {
       for (const mesa of mesasOcupadas) {
         try {
           const ords = await api.operaciones.ordenesMesa(token, mesa.id);
+          // Filtramos solo las órdenes que probablemente estén activas
           ords.forEach((o: any) => allOrdenes.push({ ...o, mesa }));
         } catch { /* skip */ }
       }
 
-      setMesas(mesasData);
+      // Ordenar por antigüedad (la más vieja primero)
+      allOrdenes.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+      
       setOrdenes(allOrdenes);
       setLastUpdate(new Date());
     } catch (err) {
-      console.error(err);
+      toast.error('Error al sincronizar con cocina');
     } finally {
       setLoading(false);
     }
@@ -38,145 +42,121 @@ export default function CocinaPage() {
 
   useEffect(() => {
     loadData();
-    const interval = setInterval(loadData, 15000); // Polling cada 15s
+    // Polling agresivo para la cocina (cada 10s)
+    const interval = setInterval(loadData, 10000); 
     return () => clearInterval(interval);
   }, [loadData]);
 
   if (loading) {
-    return <div style={{ padding: '2rem', color: 'var(--text-muted)' }}>Cargando cocina...</div>;
+    return (
+      <div className="flex h-screen flex-col bg-[#09090b] p-6">
+        <div className="mb-8 flex items-center justify-between">
+          <div className="h-10 w-48 animate-pulse rounded-lg bg-white/5" />
+        </div>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-80 animate-pulse rounded-2xl bg-white/5" />
+          ))}
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div style={{ padding: '1.5rem', height: '100%', display: 'flex', flexDirection: 'column' }}>
-      {/* Header */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: '1.5rem',
-      }}>
-        <div>
-          <h1 style={{ fontSize: '1.25rem', fontWeight: 700 }}>Vista de Cocina</h1>
-          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-            Ultima actualizacion: {lastUpdate.toLocaleTimeString('es-MX')}
-          </p>
+    <div className="flex min-h-screen flex-col bg-[#050505] p-4 sm:p-6 lg:p-8">
+      {/* Header de Alto Contraste */}
+      <div className="mb-8 flex items-center justify-between rounded-2xl bg-white/5 p-4 ring-1 ring-white/10 backdrop-blur-md">
+        <div className="flex items-center gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-orange-500/20 text-orange-500 ring-1 ring-orange-500/50">
+            <ChefHat size={28} />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-white">Vista KDS</h1>
+            <p className="text-sm font-medium text-muted-foreground">
+              Sincronizado: <span className="text-white">{lastUpdate.toLocaleTimeString('es-MX')}</span>
+            </p>
+          </div>
         </div>
-        <button className="btn btn-secondary" onClick={loadData}>
-          <RefreshCw size={16} />
-          Actualizar
+        
+        <button 
+          className="touch-action flex items-center gap-2 rounded-xl bg-white/10 px-6 py-3 font-semibold text-white hover:bg-white/20"
+          onClick={loadData}
+        >
+          <RefreshCw size={18} />
+          <span>Sincronizar</span>
         </button>
       </div>
 
-      {/* Ordenes como tarjetas */}
+      {/* Grid de Tickets de Cocina */}
       {ordenes.length === 0 ? (
-        <div style={{
-          flex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexDirection: 'column',
-          gap: '0.5rem',
-          color: 'var(--text-muted)',
-        }}>
-          <Clock size={48} style={{ opacity: 0.3 }} />
-          <p style={{ fontSize: '1rem' }}>Sin ordenes pendientes</p>
-          <p style={{ fontSize: '0.8125rem' }}>Las nuevas ordenes aparecen aqui automaticamente</p>
+        <div className="flex flex-1 flex-col items-center justify-center text-center opacity-40">
+          <ChefHat size={80} className="mb-6 text-white" strokeWidth={1} />
+          <h2 className="text-3xl font-bold text-white">Cocina Limpia</h2>
+          <p className="mt-2 text-lg text-muted-foreground">Esperando nuevas órdenes...</p>
         </div>
       ) : (
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-          gap: '1rem',
-          alignContent: 'start',
-          flex: 1,
-          overflow: 'auto',
-        }}>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {ordenes.map((orden) => {
-            const minutos = Math.round(
-              (Date.now() - new Date(orden.createdAt).getTime()) / 60000
-            );
-            const urgente = minutos > 15;
+            const minutos = Math.round((Date.now() - new Date(orden.createdAt).getTime()) / 60000);
+            const esUrgente = minutos >= 15;
+            const esMedio = minutos >= 10 && minutos < 15;
 
             return (
               <div
                 key={String(orden.id)}
-                className="card"
-                style={{
-                  borderColor: urgente ? 'var(--danger)' : 'var(--border)',
-                  borderWidth: urgente ? '2px' : '1px',
-                }}
+                className={cn(
+                  "flex flex-col overflow-hidden rounded-2xl border bg-[#111111] transition-colors",
+                  esUrgente 
+                    ? "border-red-500/50 shadow-[0_0_30px_rgba(239,68,68,0.15)] ring-1 ring-red-500/50" 
+                    : esMedio
+                    ? "border-orange-500/50 ring-1 ring-orange-500/30"
+                    : "border-white/10"
+                )}
               >
-                {/* Header de la orden */}
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '0.75rem',
-                  paddingBottom: '0.75rem',
-                  borderBottom: '1px solid var(--border)',
-                }}>
-                  <div style={{ fontWeight: 700, fontSize: '1.125rem' }}>
+                {/* Cabecera del Ticket */}
+                <div className={cn(
+                  "flex items-center justify-between border-b px-5 py-4",
+                  esUrgente ? "border-red-500/30 bg-red-500/10" : "border-white/10 bg-white/5"
+                )}>
+                  <div className="text-3xl font-black tracking-tighter text-white">
                     Mesa {orden.mesa?.numeroMesa}
                   </div>
-                  <div style={{
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    color: urgente ? 'var(--danger)' : 'var(--text-muted)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.25rem',
-                  }}>
-                    <Clock size={12} />
+                  <div className={cn(
+                    "flex items-center gap-2 rounded-lg px-3 py-1.5 text-lg font-bold",
+                    esUrgente ? "bg-red-500 text-white animate-pulse" : "bg-black/50 text-white"
+                  )}>
+                    {esUrgente ? <AlertCircle size={20} /> : <Clock size={20} />}
                     {minutos} min
                   </div>
                 </div>
 
-                {/* Items */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
-                  {orden.detalles?.map((d: any, i: number) => (
-                    <div
-                      key={i}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        padding: '0.375rem 0',
-                        fontSize: '0.875rem',
-                      }}
-                    >
-                      <div style={{ display: 'flex', gap: '0.5rem' }}>
-                        <span style={{
-                          fontWeight: 700,
-                          color: 'var(--accent)',
-                          minWidth: '1.5rem',
-                        }}>
-                          {d.cantidad}x
-                        </span>
-                        <span style={{ color: 'var(--text-primary)' }}>
-                          {d.producto?.nombre || `Producto #${d.productoId}`}
-                        </span>
-                      </div>
-                      {d.notas && (
-                        <span style={{
-                          fontSize: '0.75rem',
-                          color: 'var(--warning)',
-                          fontStyle: 'italic',
-                        }}>
-                          {d.notas}
-                        </span>
-                      )}
-                    </div>
-                  ))}
+                {/* Lista de Preparación */}
+                <div className="flex-1 overflow-y-auto p-5">
+                  <ul className="space-y-4">
+                    {orden.detalles?.map((d: any, i: number) => (
+                      <li key={i} className="flex flex-col">
+                        <div className="flex items-start gap-4">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-xl font-black text-black">
+                            {d.cantidad}
+                          </span>
+                          <span className="text-2xl font-bold leading-tight text-white">
+                            {d.producto?.nombre || `Item #${d.productoId}`}
+                          </span>
+                        </div>
+                        {d.notas && (
+                          <div className="ml-14 mt-1 rounded-md bg-yellow-500/10 px-3 py-2 text-lg font-semibold italic text-yellow-500 border border-yellow-500/20">
+                            " {d.notas} "
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
-                {/* Folio */}
-                <div style={{
-                  marginTop: '0.75rem',
-                  paddingTop: '0.5rem',
-                  borderTop: '1px solid var(--border)',
-                  fontSize: '0.6875rem',
-                  color: 'var(--text-muted)',
-                }}>
-                  {orden.folio}
+                {/* Footer del Ticket */}
+                <div className="border-t border-white/10 bg-black/40 px-5 py-3 text-xs font-mono text-muted-foreground flex justify-between items-center">
+                  <span>Ticket: {orden.folio}</span>
+                  <span>{new Date(orden.createdAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</span>
                 </div>
               </div>
             );

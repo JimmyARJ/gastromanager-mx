@@ -185,15 +185,17 @@ export class AuthService {
     //    El unique constraint [tenantId, username] garantiza que
     //    "carlos.m" en "tacos-el-patron" es diferente de
     //    "carlos.m" en "sushi-express".
-    const user = await this.prisma.personal.findUnique({
-      where: {
-        tenantId_username: {
-          tenantId: tenant.id,
-          username: dto.username,
+    const user = await this.prisma.runAsTenant(tenant.id, (tx) => 
+      tx.personal.findUnique({
+        where: {
+          tenantId_username: {
+            tenantId: tenant.id,
+            username: dto.username,
+          },
         },
-      },
-      include: { rol: true }, // JOIN con la tabla roles
-    });
+        include: { rol: true }, // JOIN con la tabla roles
+      })
+    );
 
     if (!user || !user.activo || user.deletedAt) {
       // ⚠️ SEGURIDAD: No decimos "usuario no encontrado" ni "contraseña incorrecta"
@@ -264,15 +266,17 @@ export class AuthService {
     // ¿Es esto lento? En un restaurante típico con 20 empleados: no.
     // bcrypt.compare tarda ~100ms × 20 = 2 segundos en el PEOR caso.
     // En la práctica, encuentra match mucho antes.
-    const users = await this.prisma.personal.findMany({
-      where: {
-        tenantId: tenant.id,
-        activo: true,
-        deletedAt: null,
-        pinAcceso: { not: null }, // solo usuarios que tienen PIN configurado
-      },
-      include: { rol: true },
-    });
+    const users = await this.prisma.runAsTenant(tenant.id, (tx) => 
+      tx.personal.findMany({
+        where: {
+          tenantId: tenant.id,
+          activo: true,
+          deletedAt: null,
+          pinAcceso: { not: null }, // solo usuarios que tienen PIN configurado
+        },
+        include: { rol: true },
+      })
+    );
 
     // Iterar y comparar el PIN con cada hash
     for (const user of users) {

@@ -3,16 +3,20 @@
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { useEffect, useState, useCallback } from 'react';
+import { toast } from 'sonner';
 import {
   Plus,
   Minus,
   Send,
-  X,
   Search,
   ArrowLeft,
   Trash2,
-  Check,
+  CheckCircle2,
+  UtensilsCrossed,
+  LayoutDashboard,
+  Loader2
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface Categoria { id: number; nombre: string; color: string | null; _count?: { productos: number } }
 interface Producto { id: number; nombre: string; precio: string; categoriaId: number; disponible: boolean }
@@ -22,7 +26,6 @@ interface Mesa { id: number; numeroMesa: string; estado: string; zona?: { nombre
 export default function ComanderoPage() {
   const { token } = useAuth();
 
-  // Estado principal
   const [step, setStep] = useState<'mesas' | 'menu'>('mesas');
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
@@ -51,7 +54,6 @@ export default function ComanderoPage() {
     });
   }, [token]);
 
-  // Filtrar productos
   const productosFiltrados = productos.filter((p) => {
     if (!p.disponible) return false;
     if (busqueda) return p.nombre.toLowerCase().includes(busqueda.toLowerCase());
@@ -59,7 +61,6 @@ export default function ComanderoPage() {
     return true;
   });
 
-  // Agregar producto
   const addItem = useCallback((prod: Producto) => {
     setItems((prev) => {
       const existing = prev.find((i) => i.productoId === prod.id);
@@ -76,27 +77,26 @@ export default function ComanderoPage() {
         notas: '',
       }];
     });
+    // Micro-feedback para no saturar los toasts
+    navigator.vibrate?.(50);
   }, []);
 
-  // Modificar cantidad
   const updateCantidad = useCallback((productoId: number, delta: number) => {
     setItems((prev) =>
       prev
         .map((i) => i.productoId === productoId ? { ...i, cantidad: i.cantidad + delta } : i)
         .filter((i) => i.cantidad > 0)
     );
+    navigator.vibrate?.(50);
   }, []);
 
-  // Eliminar item
   const removeItem = useCallback((productoId: number) => {
     setItems((prev) => prev.filter((i) => i.productoId !== productoId));
   }, []);
 
-  // Total
   const subtotal = items.reduce((sum, i) => sum + i.precio * i.cantidad, 0);
   const totalItems = items.reduce((sum, i) => sum + i.cantidad, 0);
 
-  // Enviar orden
   const enviarOrden = async () => {
     if (!token || !selectedMesa || items.length === 0) return;
     setEnviando(true);
@@ -112,67 +112,60 @@ export default function ComanderoPage() {
       });
       setExito(true);
       setItems([]);
-      // Recargar mesas
+      toast.success('¡Orden enviada a cocina!');
+      
       const m = await api.operaciones.mesas(token);
       setMesas(m);
+      
       setTimeout(() => {
         setExito(false);
         setStep('mesas');
         setSelectedMesa(null);
       }, 1500);
     } catch (err: any) {
-      alert('Error: ' + err.message);
+      toast.error('Error al enviar la orden: ' + err.message);
     } finally {
       setEnviando(false);
     }
   };
 
-  // Seleccionar mesa
   const selectMesa = (mesa: Mesa) => {
     setSelectedMesa(mesa);
     setItems([]);
     setStep('menu');
   };
 
+  // ═══ PANTALLA DE CARGA (Skeleton UI) ═══
   if (loading) {
     return (
-      <div style={{ padding: '2rem', color: 'var(--text-muted)' }}>Cargando comandero...</div>
+      <div className="flex h-screen flex-col bg-background p-6">
+        <div className="mb-8 h-8 w-48 animate-pulse rounded-lg bg-white/5" />
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+            <div key={i} className="h-28 animate-pulse rounded-2xl bg-white/5" />
+          ))}
+        </div>
+      </div>
     );
   }
 
-  // ═══ PANTALLA DE EXITO ═══
+  // ═══ PANTALLA DE ÉXITO ═══
   if (exito) {
     return (
-      <div style={{
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: '1rem',
-      }}>
-        <div style={{
-          width: '80px',
-          height: '80px',
-          borderRadius: '50%',
-          backgroundColor: 'var(--success)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}>
-          <Check size={40} color="white" />
+      <div className="flex h-screen flex-col items-center justify-center gap-6 bg-background animate-in fade-in zoom-in-95 duration-300">
+        <div className="flex h-24 w-24 items-center justify-center rounded-full bg-green-500/10 ring-1 ring-green-500/20">
+          <CheckCircle2 size={48} className="text-green-500" strokeWidth={1.5} />
         </div>
-        <h2 style={{ fontSize: '1.5rem', fontWeight: 700 }}>Orden enviada</h2>
-        <p style={{ color: 'var(--text-muted)' }}>
-          Mesa {selectedMesa?.numeroMesa}
-        </p>
+        <div className="text-center">
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">¡Orden en marcha!</h2>
+          <p className="text-muted-foreground mt-2">Enviando a cocina para la Mesa {selectedMesa?.numeroMesa}</p>
+        </div>
       </div>
     );
   }
 
   // ═══ PASO 1: SELECCIONAR MESA ═══
   if (step === 'mesas') {
-    // Agrupar por zona
     const zonas = new Map<string, Mesa[]>();
     mesas.forEach((m) => {
       const zonaName = m.zona?.nombre || 'Sin zona';
@@ -181,61 +174,41 @@ export default function ComanderoPage() {
     });
 
     return (
-      <div style={{ padding: '1.5rem' }}>
-        <h1 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '1.5rem' }}>
-          Seleccionar mesa
-        </h1>
+      <div className="h-screen overflow-y-auto bg-background p-4 sm:p-6 lg:p-8">
+        <div className="mb-8 flex items-center gap-3">
+          <LayoutDashboard className="h-6 w-6 text-muted-foreground" />
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            Apertura de Mesa
+          </h1>
+        </div>
 
         {Array.from(zonas.entries()).map(([zona, mesasZona]) => (
-          <div key={zona} style={{ marginBottom: '1.5rem' }}>
-            <h2 style={{
-              fontSize: '0.8125rem',
-              fontWeight: 600,
-              color: 'var(--text-muted)',
-              marginBottom: '0.75rem',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}>
+          <div key={zona} className="mb-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <h2 className="mb-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               {zona}
             </h2>
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
-              gap: '0.75rem',
-            }}>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
               {mesasZona.map((mesa) => {
-                const colors: Record<string, { bg: string; border: string; text: string }> = {
-                  disponible: { bg: 'rgba(34, 197, 94, 0.08)', border: 'rgba(34, 197, 94, 0.3)', text: 'var(--success)' },
-                  ocupada: { bg: 'rgba(239, 68, 68, 0.08)', border: 'rgba(239, 68, 68, 0.3)', text: 'var(--danger)' },
-                  reservada: { bg: 'rgba(59, 130, 246, 0.08)', border: 'rgba(59, 130, 246, 0.3)', text: 'var(--info)' },
-                  sucia: { bg: 'rgba(245, 158, 11, 0.08)', border: 'rgba(245, 158, 11, 0.3)', text: 'var(--warning)' },
-                };
-                const c = colors[mesa.estado] || colors.disponible;
-
+                const isAvailable = mesa.estado === 'disponible';
+                
                 return (
                   <button
                     key={mesa.id}
                     onClick={() => selectMesa(mesa)}
-                    style={{
-                      padding: '1rem',
-                      borderRadius: '0.75rem',
-                      border: `1px solid ${c.border}`,
-                      backgroundColor: c.bg,
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                      transition: 'transform 0.1s ease',
-                    }}
+                    className={cn(
+                      "touch-action group relative flex min-h-[100px] flex-col items-center justify-center gap-1 rounded-2xl border p-4 transition-all hover:shadow-glass-sm",
+                      isAvailable 
+                        ? "border-green-500/20 bg-green-500/5 hover:bg-green-500/10"
+                        : "border-white/10 bg-card hover:bg-white/5 opacity-70"
+                    )}
                   >
-                    <div style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    <div className={cn(
+                      "text-2xl font-bold tracking-tight",
+                      isAvailable ? "text-green-500" : "text-foreground"
+                    )}>
                       {mesa.numeroMesa}
                     </div>
-                    <div style={{
-                      fontSize: '0.6875rem',
-                      color: c.text,
-                      fontWeight: 500,
-                      textTransform: 'capitalize',
-                      marginTop: '0.25rem',
-                    }}>
+                    <div className="text-xs font-medium capitalize text-muted-foreground">
                       {mesa.estado}
                     </div>
                   </button>
@@ -248,100 +221,54 @@ export default function ComanderoPage() {
     );
   }
 
-  // ═══ PASO 2: TOMAR ORDEN ═══
+  // ═══ PASO 2: TOMAR ORDEN (Split View) ═══
   return (
-    <div style={{ display: 'flex', height: '100%', overflow: 'hidden' }}>
-      {/* Panel izquierdo: Menu */}
-      <div style={{
-        flex: 1,
-        display: 'flex',
-        flexDirection: 'column',
-        borderRight: '1px solid var(--border)',
-        overflow: 'hidden',
-      }}>
-        {/* Header */}
-        <div style={{
-          padding: '0.75rem 1rem',
-          borderBottom: '1px solid var(--border)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.75rem',
-          backgroundColor: 'var(--bg-secondary)',
-        }}>
+    <div className="flex h-screen overflow-hidden bg-background">
+      
+      {/* Panel Izquierdo: Catálogo */}
+      <div className="flex flex-1 flex-col overflow-hidden">
+        
+        {/* Topbar */}
+        <div className="glass flex items-center gap-4 px-4 py-3 z-10">
           <button
             onClick={() => { setStep('mesas'); setSelectedMesa(null); setItems([]); }}
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              color: 'var(--text-secondary)',
-              padding: '0.25rem',
-              display: 'flex',
-            }}
+            className="touch-action flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 hover:bg-white/10"
           >
-            <ArrowLeft size={20} />
+            <ArrowLeft size={20} className="text-foreground" />
           </button>
           <div>
-            <span style={{ fontWeight: 600, fontSize: '0.9375rem' }}>
+            <h2 className="text-sm font-semibold text-foreground">
               Mesa {selectedMesa?.numeroMesa}
-            </span>
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.8125rem', marginLeft: '0.5rem' }}>
+            </h2>
+            <p className="text-xs text-muted-foreground">
               {selectedMesa?.zona?.nombre}
-            </span>
+            </p>
           </div>
-        </div>
-
-        {/* Busqueda */}
-        <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--border)' }}>
-          <div style={{ position: 'relative' }}>
-            <Search size={16} style={{
-              position: 'absolute',
-              left: '0.75rem',
-              top: '50%',
-              transform: 'translateY(-50%)',
-              color: 'var(--text-muted)',
-            }} />
+          
+          <div className="ml-auto relative w-64 hidden sm:block">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
-              className="input"
               placeholder="Buscar producto..."
               value={busqueda}
               onChange={(e) => { setBusqueda(e.target.value); if (e.target.value) setSelectedCat(null); }}
-              style={{ paddingLeft: '2.25rem' }}
+              className="w-full rounded-full border border-white/10 bg-black/40 py-2 pl-9 pr-4 text-sm text-foreground focus:border-white/20 focus:outline-none focus:ring-1 focus:ring-white/20"
             />
           </div>
         </div>
 
-        {/* Categorias - tabs */}
+        {/* Categorías (Píldoras) */}
         {!busqueda && (
-          <div style={{
-            display: 'flex',
-            gap: '0.375rem',
-            padding: '0.625rem 1rem',
-            overflowX: 'auto',
-            borderBottom: '1px solid var(--border)',
-            flexShrink: 0,
-          }}>
+          <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-white/5 p-4 no-scrollbar">
             {categorias.map((cat) => (
               <button
                 key={cat.id}
                 onClick={() => setSelectedCat(cat.id)}
-                style={{
-                  padding: '0.375rem 0.875rem',
-                  borderRadius: '9999px',
-                  fontSize: '0.8125rem',
-                  fontWeight: selectedCat === cat.id ? 600 : 400,
-                  border: '1px solid',
-                  borderColor: selectedCat === cat.id ? (cat.color || 'var(--accent)') : 'var(--border)',
-                  backgroundColor: selectedCat === cat.id
-                    ? `${cat.color || 'var(--accent)'}20`
-                    : 'transparent',
-                  color: selectedCat === cat.id
-                    ? (cat.color || 'var(--accent)')
-                    : 'var(--text-secondary)',
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                }}
+                className={cn(
+                  "touch-action whitespace-nowrap rounded-full border px-4 py-1.5 text-sm font-medium transition-all",
+                  selectedCat === cat.id
+                    ? "border-white/20 bg-white text-black shadow-glass-sm"
+                    : "border-white/10 bg-transparent text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                )}
               >
                 {cat.nombre}
               </button>
@@ -349,264 +276,140 @@ export default function ComanderoPage() {
           </div>
         )}
 
-        {/* Grid de productos */}
-        <div style={{
-          flex: 1,
-          overflow: 'auto',
-          padding: '0.75rem',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-          gap: '0.5rem',
-          alignContent: 'start',
-        }}>
-          {productosFiltrados.map((prod) => {
-            const qty = items.find((i) => i.productoId === prod.id)?.cantidad || 0;
-            return (
-              <button
-                key={prod.id}
-                onClick={() => addItem(prod)}
-                style={{
-                  padding: '0.875rem',
-                  borderRadius: '0.625rem',
-                  border: qty > 0
-                    ? '2px solid var(--accent)'
-                    : '1px solid var(--border)',
-                  backgroundColor: qty > 0 ? 'rgba(99, 102, 241, 0.08)' : 'var(--bg-card)',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  position: 'relative',
-                  transition: 'all 0.1s ease',
-                }}
-              >
-                {qty > 0 && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '-6px',
-                    right: '-6px',
-                    width: '22px',
-                    height: '22px',
-                    borderRadius: '50%',
-                    backgroundColor: 'var(--accent)',
-                    color: 'white',
-                    fontSize: '0.6875rem',
-                    fontWeight: 700,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}>
-                    {qty}
-                  </div>
-                )}
-                <div style={{
-                  fontSize: '0.8125rem',
-                  fontWeight: 500,
-                  color: 'var(--text-primary)',
-                  marginBottom: '0.375rem',
-                  lineHeight: 1.3,
-                }}>
-                  {prod.nombre}
-                </div>
-                <div style={{
-                  fontSize: '0.875rem',
-                  fontWeight: 700,
-                  color: 'var(--accent)',
-                }}>
-                  ${Number(prod.precio).toFixed(2)}
-                </div>
-              </button>
-            );
-          })}
+        {/* Grid de Productos */}
+        <div className="flex-1 overflow-y-auto p-4 animate-in fade-in duration-300">
+          {productosFiltrados.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-muted-foreground">
+              <UtensilsCrossed size={48} className="mb-4 opacity-20" strokeWidth={1} />
+              <p>No hay productos disponibles.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              {productosFiltrados.map((prod) => {
+                const qty = items.find((i) => i.productoId === prod.id)?.cantidad || 0;
+                
+                return (
+                  <button
+                    key={prod.id}
+                    onClick={() => addItem(prod)}
+                    className={cn(
+                      "touch-action relative flex min-h-[120px] flex-col justify-between rounded-2xl border p-4 text-left transition-all",
+                      qty > 0
+                        ? "border-accent/50 bg-accent/10 shadow-glass-sm ring-1 ring-accent/20"
+                        : "border-white/10 bg-card hover:bg-white/5"
+                    )}
+                  >
+                    {qty > 0 && (
+                      <div className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-xs font-bold text-white shadow-glass-sm">
+                        {qty}
+                      </div>
+                    )}
+                    <span className="text-sm font-medium text-foreground leading-snug">
+                      {prod.nombre}
+                    </span>
+                    <span className="mt-2 text-sm font-semibold text-muted-foreground">
+                      ${Number(prod.precio).toFixed(2)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Panel derecho: Resumen de orden */}
-      <div style={{
-        width: '320px',
-        display: 'flex',
-        flexDirection: 'column',
-        backgroundColor: 'var(--bg-secondary)',
-        flexShrink: 0,
-      }}>
-        <div style={{
-          padding: '1rem',
-          borderBottom: '1px solid var(--border)',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}>
-          <h3 style={{ fontSize: '0.9375rem', fontWeight: 600 }}>
-            Orden ({totalItems} {totalItems === 1 ? 'item' : 'items'})
+      {/* Panel Derecho: Carrito (Glassmorphism Sidebar) */}
+      <div className="glass z-20 flex w-80 shrink-0 flex-col border-l border-white/10 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/10 p-4">
+          <h3 className="font-semibold text-foreground">
+            Orden <span className="ml-1 text-muted-foreground">({totalItems})</span>
           </h3>
           {items.length > 0 && (
             <button
               onClick={() => setItems([])}
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                color: 'var(--danger)',
-                fontSize: '0.75rem',
-                fontWeight: 500,
-              }}
+              className="text-xs font-medium text-red-400 hover:text-red-300"
             >
               Limpiar
             </button>
           )}
         </div>
 
-        {/* Items */}
-        <div style={{ flex: 1, overflow: 'auto', padding: '0.5rem' }}>
+        {/* Lista de Items */}
+        <div className="flex-1 overflow-y-auto p-4">
           {items.length === 0 ? (
-            <div style={{
-              textAlign: 'center',
-              padding: '3rem 1rem',
-              color: 'var(--text-muted)',
-              fontSize: '0.8125rem',
-            }}>
-              Selecciona productos del menu
+            <div className="flex h-full flex-col items-center justify-center text-center opacity-50">
+              <UtensilsCrossed size={32} className="mb-3 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">El carrito está vacío</p>
             </div>
           ) : (
-            items.map((item) => (
-              <div
-                key={item.productoId}
-                style={{
-                  padding: '0.75rem',
-                  borderBottom: '1px solid var(--border)',
-                }}
-              >
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'flex-start',
-                  marginBottom: '0.5rem',
-                }}>
-                  <div style={{
-                    fontSize: '0.8125rem',
-                    fontWeight: 500,
-                    color: 'var(--text-primary)',
-                    flex: 1,
-                  }}>
-                    {item.nombre}
-                  </div>
-                  <button
-                    onClick={() => removeItem(item.productoId)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      color: 'var(--text-muted)',
-                      padding: '0.125rem',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}>
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    backgroundColor: 'var(--bg-tertiary)',
-                    borderRadius: '0.375rem',
-                    padding: '0.125rem',
-                  }}>
-                    <button
-                      onClick={() => updateCantidad(item.productoId, -1)}
-                      style={{
-                        width: '28px',
-                        height: '28px',
-                        borderRadius: '0.25rem',
-                        border: 'none',
-                        backgroundColor: 'transparent',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: 'var(--text-secondary)',
-                      }}
-                    >
-                      <Minus size={14} />
-                    </button>
-                    <span style={{
-                      fontSize: '0.8125rem',
-                      fontWeight: 600,
-                      minWidth: '1.5rem',
-                      textAlign: 'center',
-                      color: 'var(--text-primary)',
-                    }}>
-                      {item.cantidad}
+            <div className="space-y-4">
+              {items.map((item) => (
+                <div key={item.productoId} className="group relative rounded-xl border border-white/5 bg-black/20 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-sm font-medium text-foreground leading-tight">
+                      {item.nombre}
                     </span>
+                    <span className="text-sm font-semibold text-foreground">
+                      ${(item.precio * item.cantidad).toFixed(2)}
+                    </span>
+                  </div>
+                  
+                  <div className="mt-3 flex items-center justify-between">
+                    {/* Controles de cantidad */}
+                    <div className="flex items-center rounded-lg bg-black/40 p-1 ring-1 ring-white/5">
+                      <button
+                        onClick={() => updateCantidad(item.productoId, -1)}
+                        className="touch-action flex h-7 w-7 items-center justify-center rounded-md hover:bg-white/10 text-muted-foreground"
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <span className="w-8 text-center text-sm font-medium">
+                        {item.cantidad}
+                      </span>
+                      <button
+                        onClick={() => updateCantidad(item.productoId, 1)}
+                        className="touch-action flex h-7 w-7 items-center justify-center rounded-md hover:bg-white/10 text-muted-foreground"
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                    
                     <button
-                      onClick={() => updateCantidad(item.productoId, 1)}
-                      style={{
-                        width: '28px',
-                        height: '28px',
-                        borderRadius: '0.25rem',
-                        border: 'none',
-                        backgroundColor: 'transparent',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: 'var(--text-secondary)',
-                      }}
+                      onClick={() => removeItem(item.productoId)}
+                      className="touch-action p-2 text-muted-foreground hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
                     >
-                      <Plus size={14} />
+                      <Trash2 size={16} />
                     </button>
                   </div>
-                  <span style={{
-                    fontSize: '0.875rem',
-                    fontWeight: 600,
-                    color: 'var(--text-primary)',
-                  }}>
-                    ${(item.precio * item.cantidad).toFixed(2)}
-                  </span>
                 </div>
-              </div>
-            ))
+              ))}
+            </div>
           )}
         </div>
 
-        {/* Footer con totales */}
+        {/* Checkout Footer */}
         {items.length > 0 && (
-          <div style={{
-            padding: '1rem',
-            borderTop: '1px solid var(--border)',
-          }}>
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              marginBottom: '0.375rem',
-              fontSize: '0.8125rem',
-              color: 'var(--text-secondary)',
-            }}>
+          <div className="border-t border-white/10 bg-black/40 p-4 backdrop-blur-md">
+            <div className="mb-2 flex justify-between text-sm text-muted-foreground">
               <span>Subtotal</span>
               <span>${subtotal.toFixed(2)}</span>
             </div>
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              marginBottom: '1rem',
-              fontSize: '1.125rem',
-              fontWeight: 700,
-              color: 'var(--text-primary)',
-            }}>
-              <span>Total</span>
-              <span>${(subtotal * 1.16).toFixed(2)}</span>
+            <div className="mb-4 flex justify-between text-lg font-bold text-foreground">
+              <span>Total <span className="text-xs font-normal text-muted-foreground">c/IVA</span></span>
+              <span className="text-accent">${(subtotal * 1.16).toFixed(2)}</span>
             </div>
+            
             <button
-              className="btn btn-primary btn-lg"
               onClick={enviarOrden}
               disabled={enviando}
-              style={{ width: '100%' }}
+              className="touch-action flex w-full items-center justify-center gap-2 rounded-xl bg-white py-3 font-semibold text-black hover:bg-white/90 disabled:opacity-50"
             >
-              <Send size={18} />
-              {enviando ? 'Enviando...' : 'Enviar a cocina'}
+              {enviando ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                <Send size={18} />
+              )}
+              {enviando ? 'Enviando...' : 'Enviar a Cocina'}
             </button>
           </div>
         )}

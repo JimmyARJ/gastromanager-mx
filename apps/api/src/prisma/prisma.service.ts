@@ -21,7 +21,12 @@
 // automáticamente cuando el módulo se inicia o se destruye.
 // Los usamos para conectar/desconectar la base de datos limpiamente.
 
-import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleInit,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 
@@ -30,10 +35,29 @@ export class PrismaService
   extends PrismaClient
   implements OnModuleInit, OnModuleDestroy
 {
+  private readonly logger = new Logger(PrismaService.name);
+
   constructor(private readonly cls: ClsService) {
+    // ¿POR QUÉ DOS CONEXIONES DISTINTAS?
+    // - DATABASE_URL     → usuario ADMINISTRADOR. Solo lo usan las migraciones
+    //                      y el seed (crean tablas, se saltan el RLS).
+    // - APP_DATABASE_URL → usuario app_user. Es el que usa la API en cada
+    //                      request, y PostgreSQL le aplica el RLS siempre.
+    //
+    // A propósito NO hay "fallback" a DATABASE_URL: si faltara la variable
+    // y la API usara al administrador, el RLS dejaría de proteger en
+    // silencio. Es mejor que la app no arranque.
+    const url = process.env.APP_DATABASE_URL;
+    if (!url) {
+      throw new Error(
+        'APP_DATABASE_URL no está definida. La API debe conectarse con el rol ' +
+          'app_user (sujeto a RLS), nunca con el administrador.',
+      );
+    }
+
     // super() llama al constructor de PrismaClient.
-    // Le pasamos configuración de logging para desarrollo.
     super({
+      datasourceUrl: url,
       log:
         process.env.NODE_ENV === 'development'
           ? ['query', 'warn', 'error']
@@ -43,6 +67,7 @@ export class PrismaService
 
   async onModuleInit() {
     await this.$connect();
+    await this.assertRlsEnforced();
   }
 
   async onModuleDestroy() {
@@ -50,28 +75,52 @@ export class PrismaService
   }
 
   // ─────────────────────────────────────────────────
+  // GUARDIA DE ARRANQUE: "fallar cerrado"
+  // ─────────────────────────────────────────────────
+  // Un superusuario o un rol con BYPASSRLS ignora TODAS las políticas.
+  // Si alguien pone por error la URL del administrador en producción,
+  // preferimos que la API se niegue a arrancar antes que exponer datos
+  // de un restaurante a otro.
+  private async assertRlsEnforced() {
+    const [role] = await this.$queryRaw<
+      { usuario: string; rolsuper: boolean; rolbypassrls: boolean }[]
+    >`SELECT current_user AS usuario, rolsuper, rolbypassrls
+        FROM pg_roles WHERE rolname = current_user`;
+
+    if (!role || role.rolsuper || role.rolbypassrls) {
+      throw new Error(
+        `El rol de base de datos "${role?.usuario}" puede saltarse el RLS ` +
+          '(SUPERUSER o BYPASSRLS). Configura APP_DATABASE_URL con app_user.',
+      );
+    }
+    this.logger.log(`Conectado como "${role.usuario}" (RLS activo)`);
+  }
+
+  // ─────────────────────────────────────────────────
   // MÉTODO CLAVE: Ejecuta queries con contexto de tenant
   // ─────────────────────────────────────────────────
   // ¿CÓMO FUNCIONA EL MULTI-TENANT CON RLS?
   //
-  // 1. El middleware CLS guarda el tenantId del request actual
-  // 2. Este método lee ese tenantId del contexto CLS
-  // 3. Dentro de una transacción, ejecuta SET app.current_tenant_id = '...'
-  // 4. PostgreSQL usa ese valor para filtrar AUTOMÁTICAMENTE todas las filas
-  //    gracias a las políticas RLS definidas en la base de datos
+  // 1. El AuthGuard guarda el tenantId del JWT en el contexto CLS
+  // 2. withTenant() lee ese tenantId del contexto CLS
+  // 3. Dentro de una transacción, ejecuta set_config('app.current_tenant_id', ...)
+  // 4. Las políticas RLS (migración rls_tenant_isolation) comparan cada fila
+  //    contra ese valor: PostgreSQL filtra AUTOMÁTICAMENTE.
   //
   // Resultado: aunque la tabla "ordenes" tiene datos de 100 restaurantes,
-  // cada query solo ve los datos de SU restaurante. Imposible ver datos ajenos.
+  // cada query solo ve los de SU restaurante. Y si se olvida el contexto,
+  // la función app_current_tenant() devuelve NULL → cero filas.
   //
   // ¿POR QUÉ set_config con true (is_local)?
   // El tercer parámetro `true` significa "esta configuración solo dura
-  // dentro de esta transacción". Si usas false, la configuración se queda
-  // en la conexión y podría filtrarse al siguiente request. Con true,
+  // dentro de esta transacción". Con false, se quedaría pegada a la
+  // conexión y, con un pool (PgBouncer), el siguiente request que usara
+  // esa conexión vería datos del restaurante anterior. Con true,
   // al terminar la transacción se borra automáticamente. SEGURIDAD.
 
   /**
-   * Ejecuta un callback dentro de una transacción con contexto de tenant.
-   * Usar para TODAS las queries que necesitan aislamiento multi-tenant.
+   * Ejecuta un callback dentro de una transacción con el tenant del request
+   * actual (lo pone el AuthGuard en CLS). Usar en TODOS los servicios.
    *
    * @example
    * const ordenes = await this.prisma.withTenant(async (tx) => {
@@ -90,6 +139,18 @@ export class PrismaService
       );
     }
 
+    return this.runAsTenant(tenantId, callback);
+  }
+
+  /**
+   * Igual que withTenant(), pero recibe el tenantId EXPLÍCITO.
+   * Solo para flujos donde todavía no hay JWT (login, login con PIN):
+   * primero se busca el restaurante por slug y luego se entra a su contexto.
+   */
+  async runAsTenant<T>(
+    tenantId: string,
+    callback: (tx: Prisma.TransactionClient, tenantId: string) => Promise<T>,
+  ): Promise<T> {
     return this.$transaction(async (tx) => {
       // Inyecta el tenant_id en la sesión de PostgreSQL para RLS
       await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`;
@@ -98,9 +159,9 @@ export class PrismaService
   }
 
   /**
-   * Ejecuta queries SIN contexto de tenant.
-   * Solo para operaciones de plataforma (crear tenants, admin global, etc.)
-   * ⚠️ USAR CON PRECAUCIÓN — no tiene filtrado RLS.
+   * Acceso SIN contexto de tenant.
+   * Con RLS activo, aquí solo son visibles las tablas sin políticas
+   * (hoy: "tenants"). Cualquier tabla operativa devolverá cero filas.
    */
   get platform() {
     return this as PrismaClient;

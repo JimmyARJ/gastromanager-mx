@@ -3,14 +3,18 @@
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
-  DollarSign,
   ShoppingCart,
   Users,
   Clock,
-  TrendingUp,
-  Utensils,
+  Settings,
+  UtensilsCrossed,
+  LayoutGrid,
+  ChevronRight,
+  TrendingUp
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface Stats {
   mesasOcupadas: number;
@@ -35,7 +39,7 @@ export default function DashboardPage() {
       setStats({
         mesasOcupadas: ocupadas,
         mesasTotal: mesas.length,
-        ordenesAbiertas: ocupadas, // Aproximacion basica
+        ordenesAbiertas: ocupadas,
       });
     } catch (err) {
       console.error('Error cargando stats:', err);
@@ -45,173 +49,146 @@ export default function DashboardPage() {
   }
 
   const hora = new Date().getHours();
-  const saludo = hora < 12 ? 'Buenos dias' : hora < 18 ? 'Buenas tardes' : 'Buenas noches';
+  const saludo = hora < 12 ? 'Buenos días' : hora < 18 ? 'Buenas tardes' : 'Buenas noches';
 
   return (
-    <div style={{ padding: '2rem' }}>
-      {/* Header */}
-      <div style={{ marginBottom: '2rem' }}>
-        <h1 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '0.25rem' }}>
-          {saludo}, {user?.nombreCompleto?.split(' ')[0]}
-        </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
-          {tenant?.nombre} &mdash; {new Date().toLocaleDateString('es-MX', {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-          })}
-        </p>
+    <div className="min-h-screen bg-background p-4 sm:p-6 lg:p-10 animate-in fade-in duration-500">
+      
+      {/* Header Premium */}
+      <div className="mb-10 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">
+            {saludo}, {user?.nombreCompleto?.split(' ')[0]}
+          </h1>
+          <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+            <span className="flex h-5 items-center rounded-md bg-white/10 px-2 font-medium text-white ring-1 ring-white/20">
+              {tenant?.nombre}
+            </span>
+            <span>
+              {new Date().toLocaleDateString('es-MX', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+              })}
+            </span>
+          </p>
+        </div>
       </div>
 
-      {/* Metric cards */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-        gap: '1rem',
-        marginBottom: '2rem',
-      }}>
+      {/* Grid de Métricas (Bento Box) */}
+      <div className="mb-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
-          icon={<Utensils size={20} />}
-          label="Mesas ocupadas"
-          value={loading ? '...' : `${stats?.mesasOcupadas || 0} / ${stats?.mesasTotal || 0}`}
-          color="var(--accent)"
+          icon={<LayoutGrid size={22} />}
+          label="Mesas Ocupadas"
+          value={loading ? '-' : `${stats?.mesasOcupadas} / ${stats?.mesasTotal}`}
+          color="text-blue-400"
+          bg="bg-blue-400/10"
+          ring="ring-blue-400/20"
+          loading={loading}
         />
         <MetricCard
-          icon={<ShoppingCart size={20} />}
-          label="Ordenes abiertas"
-          value={loading ? '...' : String(stats?.ordenesAbiertas || 0)}
-          color="var(--warning)"
+          icon={<ShoppingCart size={22} />}
+          label="Órdenes Abiertas"
+          value={loading ? '-' : String(stats?.ordenesAbiertas || 0)}
+          color="text-orange-400"
+          bg="bg-orange-400/10"
+          ring="ring-orange-400/20"
+          loading={loading}
         />
         <MetricCard
-          icon={<Users size={20} />}
-          label="Tu rol"
+          icon={<TrendingUp size={22} />}
+          label="Estado del Servicio"
+          value="Óptimo"
+          color="text-green-400"
+          bg="bg-green-400/10"
+          ring="ring-green-400/20"
+          loading={loading}
+        />
+        <MetricCard
+          icon={<Users size={22} />}
+          label="Tu Rol Activo"
           value={user?.rol || '—'}
-          color="var(--info)"
-        />
-        <MetricCard
-          icon={<Clock size={20} />}
-          label="Hora del servidor"
-          value={new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
-          color="var(--success)"
+          color="text-purple-400"
+          bg="bg-purple-400/10"
+          ring="ring-purple-400/20"
+          loading={loading}
+          capitalize
         />
       </div>
 
-      {/* Accesos rapidos */}
-      <h2 style={{
-        fontSize: '1rem',
-        fontWeight: 600,
-        marginBottom: '1rem',
-        color: 'var(--text-secondary)',
-      }}>
-        Accesos rapidos
-      </h2>
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-        gap: '1rem',
-      }}>
-        <QuickAction
-          href="/comandero"
-          icon={<ShoppingCart size={24} />}
-          title="Tomar orden"
-          description="Ir al comandero para tomar ordenes"
-        />
-        <QuickAction
-          href="/cocina"
-          icon={<Utensils size={24} />}
-          title="Vista de cocina"
-          description="Ver ordenes pendientes en cocina"
-        />
-        <QuickAction
-          href="/configuracion"
-          icon={<TrendingUp size={24} />}
-          title="Configuracion"
-          description="Zonas, mesas, personal y roles"
-        />
-      </div>
-    </div>
-  );
-}
-
-function MetricCard({ icon, label, value, color }: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  color: string;
-}) {
-  return (
-    <div className="card" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.875rem' }}>
-      <div style={{
-        width: '40px',
-        height: '40px',
-        borderRadius: '10px',
-        backgroundColor: `${color}15`,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        color: color,
-        flexShrink: 0,
-      }}>
-        {icon}
-      </div>
-      <div>
-        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.25rem' }}>
-          {label}
-        </div>
-        <div style={{
-          fontSize: '1.25rem',
-          fontWeight: 700,
-          color: 'var(--text-primary)',
-          textTransform: 'capitalize',
-        }}>
-          {value}
+      {/* Accesos Rápidos */}
+      <div className="mb-6">
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">
+          Accesos Rápidos
+        </h2>
+        <p className="text-sm text-muted-foreground mb-6">Navega a los módulos principales del sistema</p>
+        
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <QuickAction
+            href="/comandero"
+            icon={<ShoppingCart size={28} strokeWidth={1.5} />}
+            title="Comandero (POS)"
+            description="Apertura de mesas y toma de órdenes."
+            color="group-hover:text-blue-400"
+          />
+          <QuickAction
+            href="/cocina"
+            icon={<UtensilsCrossed size={28} strokeWidth={1.5} />}
+            title="Kitchen Display (KDS)"
+            description="Pantalla de visualización para la cocina."
+            color="group-hover:text-orange-400"
+          />
+          <QuickAction
+            href="/configuracion"
+            icon={<Settings size={28} strokeWidth={1.5} />}
+            title="Configuración"
+            description="Ajustes del restaurante y personal."
+            color="group-hover:text-purple-400"
+          />
         </div>
       </div>
     </div>
   );
 }
 
-function QuickAction({ href, icon, title, description }: {
-  href: string;
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}) {
+// --- COMPONENTES UI INTERNOS ---
+
+function MetricCard({ icon, label, value, color, bg, ring, loading, capitalize }: any) {
   return (
-    <a
-      href={href}
-      className="card"
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '1rem',
-        textDecoration: 'none',
-        cursor: 'pointer',
-        transition: 'border-color 0.15s ease',
-      }}
-    >
-      <div style={{
-        width: '48px',
-        height: '48px',
-        borderRadius: '12px',
-        backgroundColor: 'var(--bg-tertiary)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        color: 'var(--accent)',
-        flexShrink: 0,
-      }}>
-        {icon}
+    <div className="glass-panel relative overflow-hidden rounded-2xl p-5 transition-all hover:bg-white/5">
+      <div className="flex items-start justify-between">
+        <div className={cn("flex h-12 w-12 items-center justify-center rounded-xl ring-1", bg, color, ring)}>
+          {icon}
+        </div>
+      </div>
+      <div className="mt-4">
+        <p className="text-sm font-medium text-muted-foreground">{label}</p>
+        {loading ? (
+          <div className="mt-2 h-8 w-16 animate-pulse rounded bg-white/10" />
+        ) : (
+          <h3 className={cn("mt-1 text-2xl font-bold text-foreground", capitalize && "capitalize")}>
+            {value}
+          </h3>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function QuickAction({ href, icon, title, description, color }: any) {
+  return (
+    <Link href={href} className="group touch-action glass-panel relative flex flex-col justify-between overflow-hidden rounded-2xl p-6 transition-all hover:border-white/20 hover:bg-white/5 hover:shadow-glass">
+      <div className="mb-4 flex items-center justify-between">
+        <div className={cn("flex h-12 w-12 items-center justify-center rounded-xl bg-black/40 text-muted-foreground ring-1 ring-white/10 transition-colors", color)}>
+          {icon}
+        </div>
+        <ChevronRight size={20} className="text-muted-foreground opacity-0 transition-all group-hover:translate-x-1 group-hover:opacity-100" />
       </div>
       <div>
-        <div style={{ fontWeight: 600, fontSize: '0.9375rem', color: 'var(--text-primary)' }}>
-          {title}
-        </div>
-        <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-          {description}
-        </div>
+        <h3 className="font-semibold text-foreground">{title}</h3>
+        <p className="mt-1 text-sm text-muted-foreground leading-snug">{description}</p>
       </div>
-    </a>
+    </Link>
   );
 }
