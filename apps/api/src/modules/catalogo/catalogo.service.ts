@@ -1,0 +1,158 @@
+// ─────────────────────────────────────────────────
+// catalogo.service.ts — Gestión del menú
+// ─────────────────────────────────────────────────
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CreateCategoriaDto, CreateProductoDto, CreateModificadorGrupoDto } from './dto';
+
+@Injectable()
+export class CatalogoService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // ═══════════════════ CATEGORÍAS ═══════════════════
+
+  async createCategoria(dto: CreateCategoriaDto) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      return tx.categoria.create({
+        data: {
+          tenantId, // se inyecta por RLS
+          nombre: dto.nombre,
+          orden: dto.orden ?? 0,
+          color: dto.color,
+          impresoraId: dto.impresoraId,
+        },
+      });
+    });
+  }
+
+  async findAllCategorias() {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      return tx.categoria.findMany({
+        where: { activa: true, deletedAt: null },
+        orderBy: { orden: 'asc' },
+        include: { _count: { select: { productos: true } } },
+      });
+    });
+  }
+
+  async updateCategoria(id: number, dto: Partial<CreateCategoriaDto>) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      return tx.categoria.update({
+        where: { id },
+        data: dto,
+      });
+    });
+  }
+
+  async deleteCategoria(id: number) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      return tx.categoria.update({
+        where: { id },
+        data: { deletedAt: new Date() },
+      });
+    });
+  }
+
+  // ═══════════════════ PRODUCTOS ═══════════════════
+
+  async createProducto(dto: CreateProductoDto) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      const producto = await tx.producto.create({
+        data: {
+          tenantId, // se inyecta por RLS
+          nombre: dto.nombre,
+          descripcion: dto.descripcion,
+          precio: dto.precio,
+          categoriaId: dto.categoriaId,
+          disponible: dto.disponible ?? true,
+        },
+      });
+
+      // Vincular modificadores si se proporcionaron
+      if (dto.modificadorGrupoIds?.length) {
+        await tx.productoModificador.createMany({
+          data: dto.modificadorGrupoIds.map((grupoId) => ({
+            productoId: producto.id,
+            grupoId,
+          })),
+        });
+      }
+
+      return tx.producto.findUnique({
+        where: { id: producto.id },
+        include: { categoria: true, modificadores: { include: { grupo: true } } },
+      });
+    });
+  }
+
+  async findAllProductos(categoriaId?: number) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      return tx.producto.findMany({
+        where: {
+          disponible: true,
+          deletedAt: null,
+          ...(categoriaId ? { categoriaId } : {}),
+        },
+        include: {
+          categoria: true,
+          modificadores: {
+            include: {
+              grupo: { include: { opciones: { where: { activa: true } } } },
+            },
+          },
+        },
+        orderBy: [{ categoria: { orden: 'asc' } }, { orden: 'asc' }],
+      });
+    });
+  }
+
+  async updateProducto(id: number, dto: Partial<CreateProductoDto>) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      const { modificadorGrupoIds, ...data } = dto as any;
+      return tx.producto.update({ where: { id }, data });
+    });
+  }
+
+  async toggleDisponible(id: number) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      const producto = await tx.producto.findUnique({ where: { id } });
+      if (!producto) throw new NotFoundException('Producto no encontrado');
+      return tx.producto.update({
+        where: { id },
+        data: { disponible: !producto.disponible },
+      });
+    });
+  }
+
+  // ═══════════════════ MODIFICADORES ═══════════════════
+
+  async createModificadorGrupo(dto: CreateModificadorGrupoDto) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      return tx.modificadorGrupo.create({
+        data: {
+          tenantId, // se inyecta por RLS
+          nombre: dto.nombre,
+          seleccionMin: dto.seleccionMin ?? 0,
+          seleccionMax: dto.seleccionMax ?? 1,
+          opciones: {
+            create: dto.opciones.map((op, i) => ({
+              nombre: op.nombre,
+              precioExtra: op.precioExtra ?? 0,
+              orden: i,
+            })),
+          },
+        },
+        include: { opciones: true },
+      });
+    });
+  }
+
+  async findAllModificadorGrupos() {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      return tx.modificadorGrupo.findMany({
+        include: { opciones: { where: { activa: true }, orderBy: { orden: 'asc' } } },
+      });
+    });
+  }
+}
+

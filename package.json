@@ -1,0 +1,38 @@
+{
+  "name": "gastromanager-mx",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SaaS B2B para gestión de restaurantes — Mercado mexicano",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "db:generate": "prisma generate --schema=prisma/schema.prisma",
+    "db:push": "prisma db push --schema=prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema=prisma/schema.prisma",
+    "db:studio": "prisma studio --schema=prisma/schema.prisma"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "prisma": "^6.0.0",
+    "ts-node": "^10.9.2",
+    "tsx": "^4.23.15",
+    "turbo": "^2.0.0",
+    "typescript": "^5.0.0"
+  },
+  "keywords": [
+    "saas",
+    "restaurant",
+    "pos",
+    "mexico"
+  ],
+  "author": "Jimmy",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@12.3.4",
+  "prisma": {
+    "seed": "npx tsx prisma/seed.ts"
+  }
+}

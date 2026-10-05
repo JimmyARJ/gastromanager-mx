@@ -1,0 +1,732 @@
+// ╔══════════════════════════════════════════════════════════════════╗
+// ║           GASTROMANAGER MX — SCHEMA DE BASE DE DATOS           ║
+// ║                                                                ║
+// ║  Arquitectura: Multi-tenant (1 tenant = 1 restaurante físico)  ║
+// ║  Aislamiento: PostgreSQL Row-Level Security (RLS)              ║
+// ║  ORM: Prisma                                                   ║
+// ╚══════════════════════════════════════════════════════════════════╝
+//
+// ¿QUÉ ES PRISMA?
+// ────────────────
+// Prisma es un ORM (Object-Relational Mapper) para TypeScript/JavaScript.
+// En lugar de escribir SQL crudo como:
+//   SELECT * FROM productos WHERE categoria_id = 5;
+//
+// Escribes código TypeScript con autocompletado:
+//   const tacos = await prisma.producto.findMany({
+//     where: { categoriaId: 5 }
+//   });
+//
+// Prisma lee ESTE archivo (schema.prisma) y genera:
+// 1. Las tablas en PostgreSQL (con `prisma migrate dev`)
+// 2. Un cliente TypeScript con tipos perfectos (con `prisma generate`)
+//
+// ¿QUÉ SIGNIFICA CADA COSA EN ESTE ARCHIVO?
+// ──────────────────────────────────────────
+// model Producto { ... }  →  Crea una TABLA llamada "productos" en la DB
+// id Int @id              →  Columna "id", tipo entero, es la llave primaria
+// @default(autoincrement()) → PostgreSQL genera el valor automáticamente (1, 2, 3...)
+// @default(uuid())        →  Genera un UUID aleatorio (ej: "a1b2c3d4-...")
+// @relation(...)          →  Define una relación (JOIN) con otra tabla
+// @@unique([a, b])        →  Restricción: la combinación de a+b no se puede repetir
+// @@index([campo])        →  Crea un índice para queries más rápidos
+// @@map("nombre_tabla")   →  Nombre real de la tabla en PostgreSQL (snake_case)
+// @map("nombre_columna")  →  Nombre real de la columna en PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ═══════════════════════════════════════════════════════
+// CAPA 0: PLATAFORMA SAAS
+// ═══════════════════════════════════════════════════════
+// Estas tablas son GLOBALES — no pertenecen a ningún tenant
+// porque SON los tenants. Es como el "directorio de clientes"
+// de tu SaaS.
+
+/// Cada tenant = 1 restaurante físico.
+/// El campo `slug` se usa para subdominios: "tacos-el-patron.gastromanager.mx"
+model Tenant {
+  id        String   @id @default(uuid()) @db.Uuid
+  nombre    String   @db.VarChar(100)
+  slug      String   @unique @db.VarChar(50) // URL-safe: "tacos-el-patron"
+  plan      String   @default("trial") @db.VarChar(20)
+
+  // ¿Por qué JSONB para config?
+  // Porque cada restaurante configura sus propinas de forma diferente.
+  // JSONB nos permite guardar un objeto flexible sin crear 10 columnas
+  // que la mayoría estarían vacías. PostgreSQL puede indexar y consultar JSONB.
+  configPropinas Json @default("{\"modo\": \"mesero_100\"}") @map("config_propinas")
+  configFiscal   Json?                                       @map("config_fiscal")
+
+  maxMesas    Int     @default(10)  @map("max_mesas")
+  maxPersonal Int     @default(5)   @map("max_personal")
+  timezone    String  @default("America/Mexico_City") @db.VarChar(50)
+  activo      Boolean @default(true)
+  trialEndsAt DateTime? @map("trial_ends_at") @db.Timestamptz()
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  // ─── Relaciones ───
+  // Un tenant "tiene muchos" de cada cosa. Prisma necesita
+  // estas listas para saber cómo hacer los JOINs.
+  subscriptions Subscription[]
+  roles         Role[]
+  personal      Personal[]
+  zonas         Zona[]
+  mesas         Mesa[]
+  impresoras    Impresora[]
+  categorias    Categoria[]
+  modGrupos     ModificadorGrupo[]
+  productos     Producto[]
+  turnos        Turno[]
+  ordenes       Orden[]
+  pagos         Pago[]
+  propinas      Propina[]
+  poolPropinas  PoolPropinasTurno[]
+  descuentos    Descuento[]
+  clientes      ClienteFacturacion[]
+  insumos       Insumo[]
+  movimientos   MovimientoInventario[]
+  auditLogs     AuditLog[]
+
+  @@map("tenants")
+}
+
+/// Suscripciones del SaaS — cómo monetizas.
+/// Cada vez que un tenant renueva o cambia de plan, se crea un nuevo registro.
+/// Así tienes historial completo de facturación.
+model Subscription {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  plan         String   @db.VarChar(20)
+  status       String   @db.VarChar(20) // active, past_due, cancelled
+  periodStart  DateTime @map("period_start") @db.Timestamptz()
+  periodEnd    DateTime @map("period_end") @db.Timestamptz()
+  monthlyPrice Decimal  @map("monthly_price") @db.Decimal(10, 2)
+  paymentMethod String? @map("payment_method") @db.VarChar(50)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@map("subscriptions")
+}
+
+// ═══════════════════════════════════════════════════════
+// CAPA 1: CONFIGURACIÓN DEL RESTAURANTE
+// ═══════════════════════════════════════════════════════
+// Todo lo que el admin configura una vez y rara vez cambia:
+// roles, empleados, zonas del restaurante, mesas.
+
+/// Roles con permisos granulares.
+/// El campo `permisos` es un arreglo JSON: ["ordenes:crear", "descuentos:autorizar"]
+/// Esto evita crear una tabla pivot roles_permisos con cientos de filas.
+model Role {
+  id        Int      @id @default(autoincrement())
+  tenantId  String   @map("tenant_id") @db.Uuid
+  nombre    String   @db.VarChar(50)
+  permisos  Json     @default("[]") // String[] en la práctica
+  esSistema Boolean  @default(false) @map("es_sistema")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  tenant   Tenant     @relation(fields: [tenantId], references: [id])
+  personal Personal[]
+
+  @@index([tenantId])
+  @@map("roles")
+}
+
+/// Empleados del restaurante.
+///
+/// ¿Por qué 2 formas de login (password + PIN)?
+/// - password_hash: Para gerentes/admin que entran desde su computadora.
+///   Se hashea con bcrypt (nunca se guarda en texto plano).
+/// - pin_acceso: Para meseros que necesitan entrar rápido en una tablet
+///   compartida tocando 4 dígitos. También se hashea.
+///
+/// ¿Por qué deletedAt en lugar de borrar?
+/// Si borras a un mesero, todas sus órdenes históricas pierden
+/// la referencia. Con "soft delete" lo marcas como eliminado
+/// pero sus datos siguen ahí para reportes.
+model Personal {
+  id             Int       @id @default(autoincrement())
+  tenantId       String    @map("tenant_id") @db.Uuid
+  nombreCompleto String    @map("nombre_completo") @db.VarChar(100)
+  username       String    @db.VarChar(50)
+  passwordHash   String    @map("password_hash") @db.VarChar(255)
+  pinAcceso      String?   @map("pin_acceso") @db.VarChar(255) // hash, NO texto plano
+  rolId          Int       @map("rol_id")
+  avatarUrl      String?   @map("avatar_url") @db.VarChar(255)
+  activo         Boolean   @default(true)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz()
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  rol    Role   @relation(fields: [rolId], references: [id])
+
+  // Relaciones inversas — "este empleado aparece en estas tablas como referencia"
+  ordenesMesero      Orden[]    @relation("mesero")
+  ordenesCanceladas  Orden[]    @relation("cancelador")
+  detallesCancelados DetalleOrden[] @relation("canceladorDetalle")
+  turnos             Turno[]
+  descuentosAutorizados Descuento[]
+  pagosCreados       Pago[]
+  poolPropinas       PoolPropinasTurno[]
+  propinasRecibidas  PropinaDistribucion[]
+  movInventario      MovimientoInventario[]
+
+  // Combinación única: no puede haber 2 "carlos.m" en el mismo restaurante
+  @@unique([tenantId, username])
+  @@index([tenantId, activo])
+  @@map("personal")
+}
+
+/// Zonas físicas del restaurante: "Terraza", "Salón Principal", "Barra".
+/// Sirve para agrupar mesas visualmente en el mapa y para filtros en reportes.
+model Zona {
+  id       Int      @id @default(autoincrement())
+  tenantId String   @map("tenant_id") @db.Uuid
+  nombre   String   @db.VarChar(50)
+  orden    Int      @default(0) // para ordenar en la UI
+  activa   Boolean  @default(true)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  mesas  Mesa[]
+
+  @@index([tenantId])
+  @@map("zonas")
+}
+
+/// Mesas del restaurante.
+/// posX/posY permiten renderizar un mapa visual drag-and-drop en el frontend.
+model Mesa {
+  id         Int       @id @default(autoincrement())
+  tenantId   String    @map("tenant_id") @db.Uuid
+  zonaId     Int?      @map("zona_id")
+  numeroMesa String    @map("numero_mesa") @db.VarChar(10)
+  capacidad  Int       @default(4)
+  estado     String    @default("disponible") @db.VarChar(20)
+  posX       Int?      @map("pos_x")
+  posY       Int?      @map("pos_y")
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz()
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  zona    Zona?   @relation(fields: [zonaId], references: [id])
+  ordenes Orden[]
+
+  @@unique([tenantId, numeroMesa])
+  @@map("mesas")
+}
+
+/// Impresoras configuradas (cocina, barra, caja).
+/// Cada categoría de productos puede apuntar a una impresora diferente:
+/// los tacos van a "Cocina", las bebidas van a "Barra".
+model Impresora {
+  id        Int     @id @default(autoincrement())
+  tenantId  String  @map("tenant_id") @db.Uuid
+  nombre    String  @db.VarChar(50)
+  tipo      String  @db.VarChar(20) // termica, red, usb
+  ipAddress String? @map("ip_address") @db.VarChar(45)
+  puerto    Int?
+  activa    Boolean @default(true)
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  categorias Categoria[]
+
+  @@index([tenantId])
+  @@map("impresoras")
+}
+
+// ═══════════════════════════════════════════════════════
+// CAPA 2: CATÁLOGO DE PRODUCTOS
+// ═══════════════════════════════════════════════════════
+// El menú del restaurante. Aquí vive la magia de los
+// modificadores (extras, sin cebolla, término de carne).
+
+/// Categorías del menú: "Tacos", "Bebidas", "Postres".
+/// El campo `color` permite al admin asignar un color a cada categoría
+/// para que los botones en el comandero sean visualmente distintos.
+model Categoria {
+  id           Int       @id @default(autoincrement())
+  tenantId     String    @map("tenant_id") @db.Uuid
+  nombre       String    @db.VarChar(50)
+  color        String?   @db.VarChar(7)  // hex: "#FF6B35"
+  icono        String?   @db.VarChar(50)
+  impresoraId  Int?      @map("impresora_id")
+  orden        Int       @default(0)
+  activa       Boolean   @default(true)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz()
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  impresora Impresora? @relation(fields: [impresoraId], references: [id])
+  productos Producto[]
+
+  @@index([tenantId])
+  @@map("categorias")
+}
+
+/// Grupo de modificadores.
+///
+/// ¿POR QUÉ SEPARAR EN GRUPO + OPCIONES?
+/// Un producto como "Hamburguesa" puede tener MÚLTIPLES grupos:
+///   - Grupo "Término":     Rojo | Medio | Tres cuartos | Bien cocido
+///   - Grupo "Extras":      Queso extra (+$15) | Tocino (+$20) | Aguacate (+$25)
+///   - Grupo "Sin...":      Sin cebolla | Sin jitomate | Sin lechuga
+///
+/// seleccionMin/Max controla la UI:
+///   - min=1, max=1 → radio buttons (obligatorio elegir uno, como término)
+///   - min=0, max=3 → checkboxes opcionales (como extras)
+model ModificadorGrupo {
+  id           Int     @id @default(autoincrement())
+  tenantId     String  @map("tenant_id") @db.Uuid
+  nombre       String  @db.VarChar(50)
+  seleccionMin Int     @default(0) @map("seleccion_min")
+  seleccionMax Int     @default(1) @map("seleccion_max")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  tenant   Tenant              @relation(fields: [tenantId], references: [id])
+  opciones ModificadorOpcion[]
+  // Relación M:N con productos (a través de tabla pivot)
+  productos ProductoModificador[]
+
+  @@index([tenantId])
+  @@map("modificadores_grupo")
+}
+
+/// Opciones individuales dentro de un grupo de modificadores.
+/// "Sin cebolla" tiene precioExtra = 0.
+/// "Queso extra" tiene precioExtra = 15.00.
+model ModificadorOpcion {
+  id          Int     @id @default(autoincrement())
+  grupoId     Int     @map("grupo_id")
+  nombre      String  @db.VarChar(50)
+  precioExtra Decimal @default(0) @map("precio_extra") @db.Decimal(10, 2)
+  orden       Int     @default(0)
+  activa      Boolean @default(true)
+
+  grupo ModificadorGrupo @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+
+  @@index([grupoId])
+  @@map("modificadores_opcion")
+}
+
+/// Productos del menú.
+///
+/// Campos fiscales mexicanos:
+/// - ivaIncluido: ¿El precio de $45 ya tiene IVA? En México casi siempre sí.
+/// - iepsTasa: Impuesto especial para alcohol. Cerveza = 0.265 (26.5%), licor = 0.53 (53%).
+///   En restaurantes NO se desglosa al cliente (Art. 19 LIEPS), se absorbe en el costo.
+///
+/// - disponible: Si el chef se queda sin un ingrediente, marca el producto
+///   como no disponible ("86'd" en jerga de cocina). Desaparece del comandero
+///   sin necesidad de borrarlo.
+model Producto {
+  id              Int       @id @default(autoincrement())
+  tenantId        String    @map("tenant_id") @db.Uuid
+  nombre          String    @db.VarChar(100)
+  descripcion     String?   @db.Text
+  precio          Decimal   @db.Decimal(10, 2)
+  categoriaId     Int       @map("categoria_id")
+  imagenUrl       String?   @map("imagen_url") @db.VarChar(255)
+  esInventariable Boolean   @default(false) @map("es_inventariable")
+  ivaIncluido     Boolean   @default(true) @map("iva_incluido")
+  iepsTasa        Decimal   @default(0) @map("ieps_tasa") @db.Decimal(5, 4)
+  tiempoPrepMin   Int?      @map("tiempo_prep_min") // minutos estimados
+  disponible      Boolean   @default(true)
+  orden           Int       @default(0)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz()
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  categoria Categoria  @relation(fields: [categoriaId], references: [id])
+
+  // Relación M:N con modificadores (tabla pivot)
+  modificadores ProductoModificador[]
+  detalles      DetalleOrden[]
+  recetas       Receta[]
+
+  @@index([tenantId])
+  @@index([categoriaId, disponible])
+  @@map("productos")
+}
+
+/// Tabla pivot: conecta productos con grupos de modificadores.
+///
+/// ¿POR QUÉ UNA TABLA PIVOT (M:N)?
+/// Un grupo "Extras" puede aplicar a MUCHOS productos (hamburguesa, hot dog, torta).
+/// Y un producto puede tener MUCHOS grupos (extras, término, sin...).
+/// La relación es Many-to-Many, y en bases de datos relacionales se resuelve
+/// con una tercera tabla que solo tiene las 2 llaves foráneas.
+model ProductoModificador {
+  productoId Int @map("producto_id")
+  grupoId    Int @map("grupo_id")
+
+  producto Producto         @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  grupo    ModificadorGrupo @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+
+  @@id([productoId, grupoId]) // PK compuesta: la combinación es única
+  @@map("productos_modificadores")
+}
+
+// ═══════════════════════════════════════════════════════
+// CAPA 3: OPERACIONES (TURNOS, ÓRDENES, PAGOS)
+// ═══════════════════════════════════════════════════════
+// El corazón transaccional del sistema.
+
+/// Turnos de trabajo / cortes de caja.
+/// Cada turno tiene un monto de apertura (el dinero que había al abrir caja)
+/// y un monto de cierre (lo que se contó al final del día).
+/// La diferencia te dice si hubo faltante o sobrante.
+model Turno {
+  id            Int       @id @default(autoincrement())
+  tenantId      String    @map("tenant_id") @db.Uuid
+  personalId    Int       @map("personal_id") // quién abrió la caja
+  montoApertura Decimal   @map("monto_apertura") @db.Decimal(10, 2)
+  montoCierre   Decimal?  @map("monto_cierre") @db.Decimal(10, 2)
+  fechaApertura DateTime  @default(now()) @map("fecha_apertura") @db.Timestamptz()
+  fechaCierre   DateTime? @map("fecha_cierre") @db.Timestamptz()
+  status        String    @default("abierto") @db.VarChar(20)
+  notasCierre   String?   @map("notas_cierre") @db.Text
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  responsable Personal @relation(fields: [personalId], references: [id])
+
+  ordenes      Orden[]
+  pagos        Pago[]
+  poolPropinas PoolPropinasTurno[]
+
+  @@index([tenantId])
+  @@map("turnos")
+}
+
+/// Órdenes (cuentas).
+///
+/// Una orden puede tener mesa (dine_in) o NO tener mesa (to_go, delivery).
+/// Por eso mesaId es opcional (?).
+///
+/// El campo `folio` es un código legible para humanos: "ORD-00142".
+/// Es diferente del `id` (que es un número auto-incrementado para la DB).
+/// El folio se imprime en tickets y se grita en cocina.
+///
+/// ¿Por qué guardar subtotal, descuento, impuestos Y total?
+/// Porque recalcular desde los detalles cada vez es costoso.
+/// Se actualizan con un trigger o en el servicio al modificar items.
+/// Guardar estos totales desnormalizados es un trade-off intencional:
+/// sacrificas un poco de normalización a cambio de velocidad en queries y reportes.
+model Orden {
+  id                 BigInt    @id @default(autoincrement())
+  tenantId           String    @map("tenant_id") @db.Uuid
+  folio              String    @db.VarChar(20)
+  mesaId             Int?      @map("mesa_id")
+  meseroId           Int       @map("mesero_id")
+  turnoId            Int?      @map("turno_id")
+  numComensales      Int       @default(1) @map("num_comensales")
+  tipo               String    @default("dine_in") @db.VarChar(20)
+  estatus            String    @default("abierta") @db.VarChar(20)
+  subtotal           Decimal   @default(0) @db.Decimal(10, 2)
+  descuento          Decimal   @default(0) @db.Decimal(10, 2)
+  impuestos          Decimal   @default(0) @db.Decimal(10, 2)
+  total              Decimal   @default(0) @db.Decimal(10, 2)
+  notas              String?   @db.Text
+  fechaApertura      DateTime  @default(now()) @map("fecha_apertura") @db.Timestamptz()
+  fechaCierre        DateTime? @map("fecha_cierre") @db.Timestamptz()
+  canceladaPor       Int?      @map("cancelada_por")
+  motivoCancelacion  String?   @map("motivo_cancelacion") @db.Text
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  mesa       Mesa?     @relation(fields: [mesaId], references: [id])
+  mesero     Personal  @relation("mesero", fields: [meseroId], references: [id])
+  cancelador Personal? @relation("cancelador", fields: [canceladaPor], references: [id])
+  turno      Turno?    @relation(fields: [turnoId], references: [id])
+
+  detalles   DetalleOrden[]
+  pagos      Pago[]
+  propinas   Propina[]
+  descuentos Descuento[]
+
+  @@index([tenantId, estatus, fechaApertura(sort: Desc)])
+  @@index([mesaId, estatus])
+  @@map("ordenes")
+}
+
+/// Items individuales dentro de una orden.
+///
+/// ¿Por qué `modificadores` es JSONB y no otra relación?
+/// Porque los modificadores se "congelan" al momento de pedir.
+/// Si después el admin renombra "Término medio" a "Medium", las órdenes
+/// históricas deben conservar el nombre original. JSONB actúa como snapshot.
+/// Ejemplo: [{"nombre": "Sin cebolla", "precio": 0}, {"nombre": "Extra queso", "precio": 15}]
+///
+/// El campo `comensalNum` permite dividir la cuenta por persona:
+/// "Todo lo del comensal 1 lo paga con tarjeta, lo del comensal 2 con efectivo."
+model DetalleOrden {
+  id             BigInt    @id @default(autoincrement())
+  ordenId        BigInt    @map("orden_id")
+  productoId     Int       @map("producto_id")
+  cantidad       Int       @default(1)
+  precioUnitario Decimal   @map("precio_unitario") @db.Decimal(10, 2)
+  modificadores  Json      @default("[]") // snapshot de modificadores seleccionados
+  notas          String?   @db.VarChar(255) // "bien doradito", "sin picante"
+  estado         String    @default("pendiente") @db.VarChar(20)
+  comensalNum    Int       @default(1) @map("comensal_num")
+  enviadoACocina Boolean   @default(false) @map("enviado_a_cocina")
+  horaEnviado    DateTime? @map("hora_enviado") @db.Timestamptz()
+  horaListo      DateTime? @map("hora_listo") @db.Timestamptz()
+  canceladoPor   Int?      @map("cancelado_por")
+  motivoCancel   String?   @map("motivo_cancel") @db.VarChar(255)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  orden      Orden     @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  producto   Producto  @relation(fields: [productoId], references: [id])
+  cancelador Personal? @relation("canceladorDetalle", fields: [canceladoPor], references: [id])
+
+  descuentos Descuento[]
+
+  @@index([ordenId])
+  @@index([estado])
+  @@map("detalles_orden")
+}
+
+/// Pagos realizados sobre una orden.
+/// Una orden puede tener MÚLTIPLES pagos (split de cuenta):
+/// "La mitad con tarjeta, la mitad con efectivo."
+model Pago {
+  id          BigInt   @id @default(autoincrement())
+  tenantId    String   @map("tenant_id") @db.Uuid
+  ordenId     BigInt   @map("orden_id")
+  metodoPago  String   @map("metodo_pago") @db.VarChar(50)
+  monto       Decimal  @db.Decimal(10, 2)
+  referencia  String?  @db.VarChar(100) // ref. de terminal bancaria
+  turnoId     Int?     @map("turno_id")
+  createdBy   Int?     @map("created_by")
+  fechaPago   DateTime @default(now()) @map("fecha_pago") @db.Timestamptz()
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  orden    Orden     @relation(fields: [ordenId], references: [id])
+  turno    Turno?    @relation(fields: [turnoId], references: [id])
+  cobrador Personal? @relation(fields: [createdBy], references: [id])
+
+  propinas Propina[]
+
+  @@index([ordenId])
+  @@map("pagos")
+}
+
+// ═══════════════════════════════════════════════════════
+// CAPA 4: SISTEMA DE PROPINAS
+// ═══════════════════════════════════════════════════════
+// Este es el sistema más sofisticado del proyecto.
+// Soporta 3 modos:
+//   1. mesero_100:          El mesero se queda con el 100%
+//   2. porcentaje_dividido: El restaurante retiene un % (ej: 6%)
+//   3. pool:                Se reparte entre todos los del turno
+//
+// ¿POR QUÉ 3 TABLAS para propinas?
+// - Propina:              Registro maestro (cuánto dejó el cliente)
+// - PropinaDistribucion:  A dónde fue cada centavo (puede ser 1 fila o 20)
+// - PoolPropinasTurno:    Quiénes participan en el pool ese turno
+//
+// config_snapshot guarda una COPIA de la configuración al momento del pago.
+// Si mañana el gerente cambia de "pool" a "mesero_100", las propinas de ayer
+// no se recalculan — ya tienen su snapshot.
+
+/// Registro maestro de cada propina recibida.
+model Propina {
+  id             BigInt   @id @default(autoincrement())
+  tenantId       String   @map("tenant_id") @db.Uuid
+  ordenId        BigInt   @map("orden_id")
+  pagoId         BigInt?  @map("pago_id")
+  montoTotal     Decimal  @map("monto_total") @db.Decimal(10, 2)
+  modoCalculo    String   @map("modo_calculo") @db.VarChar(30)
+  configSnapshot Json     @map("config_snapshot") // snapshot inmutable
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  orden  Orden  @relation(fields: [ordenId], references: [id])
+  pago   Pago?  @relation(fields: [pagoId], references: [id])
+
+  distribuciones PropinaDistribucion[]
+
+  @@index([ordenId])
+  @@map("propinas")
+}
+
+/// Distribución granular: a quién le tocó cuánto de cada propina.
+/// beneficiarioId = null cuando el monto va al restaurante (retención).
+model PropinaDistribucion {
+  id             BigInt  @id @default(autoincrement())
+  propinaId      BigInt  @map("propina_id")
+  beneficiarioId Int?    @map("beneficiario_id") // null = restaurante
+  tipo           String  @db.VarChar(20) // mesero, restaurante, pool_participante
+  monto          Decimal @db.Decimal(10, 2)
+  porcentaje     Decimal @db.Decimal(5, 2)
+
+  propina      Propina   @relation(fields: [propinaId], references: [id], onDelete: Cascade)
+  beneficiario Personal? @relation(fields: [beneficiarioId], references: [id])
+
+  @@index([propinaId])
+  @@map("propinas_distribucion")
+}
+
+/// Registro de quiénes participan en el pool de propinas de un turno.
+/// Si el modo es "por_horas", horasTrabajadas determina el prorrateo.
+model PoolPropinasTurno {
+  id               Int     @id @default(autoincrement())
+  tenantId         String  @map("tenant_id") @db.Uuid
+  turnoId          Int     @map("turno_id")
+  personalId       Int     @map("personal_id")
+  horasTrabajadas  Decimal? @map("horas_trabajadas") @db.Decimal(4, 2)
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  turno    Turno    @relation(fields: [turnoId], references: [id])
+  personal Personal @relation(fields: [personalId], references: [id])
+
+  @@unique([turnoId, personalId]) // no puede registrarse 2 veces al mismo turno
+  @@map("pool_propinas_turno")
+}
+
+// ═══════════════════════════════════════════════════════
+// CAPA 5: DESCUENTOS Y FACTURACIÓN
+// ═══════════════════════════════════════════════════════
+
+/// Descuentos aplicados a una orden o a un item específico.
+/// autorizado_por es obligatorio: siempre debe quedar registro
+/// de quién autorizó el descuento (prevención de fraude).
+model Descuento {
+  id            Int      @id @default(autoincrement())
+  tenantId      String   @map("tenant_id") @db.Uuid
+  ordenId       BigInt?  @map("orden_id")
+  detalleId     BigInt?  @map("detalle_id") // null = descuento a toda la orden
+  tipo          String   @db.VarChar(20) // porcentaje, monto_fijo, cortesia
+  valor         Decimal  @db.Decimal(10, 2)
+  motivo        String?  @db.VarChar(255)
+  autorizadoPor Int      @map("autorizado_por")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  tenant     Tenant        @relation(fields: [tenantId], references: [id])
+  orden      Orden?        @relation(fields: [ordenId], references: [id])
+  detalle    DetalleOrden? @relation(fields: [detalleId], references: [id])
+  autorizador Personal     @relation(fields: [autorizadoPor], references: [id])
+
+  @@map("descuentos")
+}
+
+/// Clientes para facturación electrónica (CFDI 4.0).
+/// Todos los campos son obligatorios por requisito del SAT.
+model ClienteFacturacion {
+  id             Int      @id @default(autoincrement())
+  tenantId       String   @map("tenant_id") @db.Uuid
+  rfc            String   @db.VarChar(13)
+  razonSocial    String   @map("razon_social") @db.VarChar(255) // MAYÚSCULAS
+  regimenFiscal  String   @map("regimen_fiscal") @db.VarChar(5) // código SAT
+  usoCfdi        String   @default("G03") @map("uso_cfdi") @db.VarChar(5)
+  codigoPostal   String   @map("codigo_postal") @db.VarChar(5)
+  correo         String   @db.VarChar(150)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, rfc]) // no duplicar el mismo RFC en un restaurante
+  @@map("clientes_facturacion")
+}
+
+// ═══════════════════════════════════════════════════════
+// CAPA 6: INVENTARIO
+// ═══════════════════════════════════════════════════════
+
+/// Insumos/ingredientes del restaurante.
+/// costoUnitario permite calcular el costo real de cada platillo
+/// y por ende el margen de ganancia.
+model Insumo {
+  id            Int       @id @default(autoincrement())
+  tenantId      String    @map("tenant_id") @db.Uuid
+  nombre        String    @db.VarChar(100)
+  stockActual   Decimal   @default(0) @map("stock_actual") @db.Decimal(10, 3)
+  unidadMedida  String    @map("unidad_medida") @db.VarChar(20) // kg, lt, pza, ml
+  stockMinimo   Decimal   @default(0) @map("stock_minimo") @db.Decimal(10, 3)
+  costoUnitario Decimal   @default(0) @map("costo_unitario") @db.Decimal(10, 2)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz()
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  tenant      Tenant                 @relation(fields: [tenantId], references: [id])
+  recetas     Receta[]
+  movimientos MovimientoInventario[]
+
+  @@index([tenantId])
+  @@map("insumos")
+}
+
+/// Receta: relación M:N entre productos e insumos.
+/// "1 Taco Pastor requiere 0.15 kg de carne al pastor + 0.03 kg de piña + ..."
+/// Cuando se vende un taco, el sistema descuenta automáticamente esos insumos.
+model Receta {
+  productoId        Int     @map("producto_id")
+  insumoId          Int     @map("insumo_id")
+  cantidadRequerida Decimal @map("cantidad_requerida") @db.Decimal(10, 3)
+
+  producto Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  insumo   Insumo   @relation(fields: [insumoId], references: [id], onDelete: Cascade)
+
+  @@id([productoId, insumoId]) // PK compuesta
+  @@map("recetas")
+}
+
+/// Historial de movimientos de inventario.
+/// Cada entrada, salida, merma o ajuste queda registrado.
+/// Esto es CRÍTICO para auditoría: si el stock dice 5kg pero
+/// solo hay 3kg, puedes rastrear qué pasó.
+model MovimientoInventario {
+  id         BigInt   @id @default(autoincrement())
+  tenantId   String   @map("tenant_id") @db.Uuid
+  insumoId   Int      @map("insumo_id")
+  tipo       String   @db.VarChar(20) // entrada, salida, merma, ajuste
+  cantidad   Decimal  @db.Decimal(10, 3) // positivo o negativo
+  referencia String?  @db.VarChar(100) // "Orden #142" o "Compra a Proveedor X"
+  personalId Int?     @map("personal_id")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  insumo   Insumo    @relation(fields: [insumoId], references: [id])
+  personal Personal? @relation(fields: [personalId], references: [id])
+
+  @@index([tenantId, insumoId])
+  @@map("movimientos_inventario")
+}
+
+// ═══════════════════════════════════════════════════════
+// CAPA 7: AUDITORÍA
+// ═══════════════════════════════════════════════════════
+// Registro inmutable de TODOS los cambios importantes.
+// Si un gerente borra un producto o modifica un precio,
+// queda aquí para siempre.
+
+/// Log de auditoría general.
+/// datosNuevos/datosPrevios son JSONB con el estado completo del registro.
+/// Esto se puede poblar con triggers de PostgreSQL o desde el código de NestJS.
+model AuditLog {
+  id           BigInt   @id @default(autoincrement())
+  tenantId     String   @map("tenant_id") @db.Uuid
+  tabla        String   @db.VarChar(50)
+  registroId   String   @map("registro_id") @db.VarChar(50)
+  accion       String   @db.VarChar(20) // INSERT, UPDATE, DELETE
+  datosPrevios Json?    @map("datos_previos")
+  datosNuevos  Json?    @map("datos_nuevos")
+  personalId   Int?     @map("personal_id")
+  ipAddress    String?  @map("ip_address") @db.VarChar(45)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, tabla, createdAt(sort: Desc)])
+  @@map("audit_log")
+}
