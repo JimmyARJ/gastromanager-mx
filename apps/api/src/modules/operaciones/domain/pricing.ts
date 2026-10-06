@@ -1,4 +1,6 @@
-﻿import { Decimal } from 'decimal.js';
+import { Prisma } from '@prisma/client';
+type Decimal = Prisma.Decimal;
+const Decimal = Prisma.Decimal;
 
 export interface PricingModificador {
   nombre: string;

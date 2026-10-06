@@ -1,6 +1,10 @@
 import { IsNumber, IsString, IsOptional, IsEnum, Min } from 'class-validator';
 
 export class CreatePagoDto {
+  @IsOptional()
+  @IsString()
+  idempotencyKey?: string;
+
   @IsNumber()
   ordenId: number;
 
