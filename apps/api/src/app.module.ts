@@ -7,6 +7,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { CatalogoModule } from './modules/catalogo/catalogo.module';
 import { OperacionesModule } from './modules/operaciones/operaciones.module';
 import { ConfiguracionModule } from './modules/configuracion/configuracion.module';
+import { RealtimeModule } from './modules/realtime/realtime.module';
 import { CocinaModule } from './modules/cocina/cocina.module';
 import { ConfiguracionModule } from './modules/configuracion/configuracion.module';
 import { AuditModule } from './modules/audit/audit.module';
@@ -28,7 +29,7 @@ import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
     AuthModule,
     CatalogoModule,
     OperacionesModule,
-    ConfiguracionModule, CocinaModule,
+    ConfiguracionModule, CocinaModule, RealtimeModule,
     AuditModule,
   ],
   providers: [
