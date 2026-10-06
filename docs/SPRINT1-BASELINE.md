@@ -1,4 +1,4 @@
-﻿# Reporte de Reconocimiento — SPRINT 1
+# Reporte de Reconocimiento — SPRINT 1
 
 ## Estado de la Base de Código
 - El repositorio parte de la integración de Sprint 0 (main).

@@ -1,4 +1,4 @@
-﻿# Reporte SPRINT 0 — Fundación Production-Ready
+# Reporte SPRINT 0 — Fundación Production-Ready
 
 ## Resumen Ejecutivo
 Se logró refactorizar la base del sistema aislando completamente los recursos por Tenant a nivel Base de Datos (PostgreSQL RLS), asegurando el motor financiero e integrando seguridad anti-manipulación. 

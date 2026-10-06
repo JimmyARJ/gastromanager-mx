@@ -1,4 +1,4 @@
-﻿const fs = require('fs');
+const fs = require('fs');
 const content = import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { bootstrapE2EApp } from './helpers';

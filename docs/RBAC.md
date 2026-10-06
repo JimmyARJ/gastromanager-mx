@@ -1,4 +1,4 @@
-﻿# Control de Acceso Basado en Roles (RBAC)
+# Control de Acceso Basado en Roles (RBAC)
 
 ## Principio
 El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se realiza por Permiso (Atributo), no por Rol explícito.

@@ -1,4 +1,4 @@
-﻿# Sprint 0 - Línea Base (Reconocimiento)
+# Sprint 0 - Línea Base (Reconocimiento)
 
 ## 1. Estado del Entorno y Repositorio
 - **Git**: Historial limpio. El archivo .env nunca ha sido expuesto en los commits.

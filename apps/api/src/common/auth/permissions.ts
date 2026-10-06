@@ -1,37 +1,44 @@
-﻿export const PERMISSIONS = {
-  CATALOGO_VER: 'catalogo:ver',
-  CATALOGO_EDITAR: 'catalogo:editar',
-  OPERACIONES_VER: 'operaciones:ver',
-  OPERACIONES_COBRAR: 'operaciones:cobrar',
-  OPERACIONES_CANCELAR: 'operaciones:cancelar',
-  CONFIGURACION_ADMIN: 'configuracion:admin',
-  PERSONAL_ADMIN: 'personal:admin',
-  TURNOS_OPERAR: 'turnos:operar',
-  ALL: '*'
-} as const;
+export const PERMISSIONS = [
+  '*',
+  'ordenes:crear',
+  'ordenes:ver',
+  'ordenes:enviar',
+  'ordenes:cancelar',
+  'ordenes:descuento',
+  'pagos:autorizar',
+  'mesas:ver',
+  'mesas:limpiar',
+  'catalogo:ver',
+  'catalogo:editar',
+  'personal:admin',
+  'reportes:ver',
+  'cocina:ver',
+  'cocina:operar',
+  'turnos:abrir',
+  'turnos:cerrar',
+  'caja:movimientos',
+  'descuentos:autorizar'
+];
 
 export const ROLES_DEFAULT = {
-  admin: [PERMISSIONS.ALL],
+  admin: ['*'],
   gerente: [
-    PERMISSIONS.CATALOGO_VER,
-    PERMISSIONS.CATALOGO_EDITAR,
-    PERMISSIONS.OPERACIONES_VER,
-    PERMISSIONS.OPERACIONES_COBRAR,
-    PERMISSIONS.OPERACIONES_CANCELAR,
-    PERMISSIONS.PERSONAL_ADMIN,
-    PERMISSIONS.TURNOS_OPERAR
+    'catalogo:ver', 'catalogo:editar', 
+    'ordenes:crear', 'ordenes:ver', 'ordenes:enviar', 'ordenes:cancelar', 'ordenes:descuento',
+    'pagos:autorizar', 'mesas:ver', 'mesas:limpiar', 'personal:admin', 
+    'reportes:ver', 'cocina:ver', 'cocina:operar', 
+    'turnos:abrir', 'turnos:cerrar', 'caja:movimientos', 'descuentos:autorizar'
   ],
   cajero: [
-    PERMISSIONS.CATALOGO_VER,
-    PERMISSIONS.OPERACIONES_VER,
-    PERMISSIONS.OPERACIONES_COBRAR,
-    PERMISSIONS.TURNOS_OPERAR
+    'pagos:autorizar', 'ordenes:ver', 'turnos:abrir', 'turnos:cerrar', 'caja:movimientos'
   ],
   mesero: [
-    PERMISSIONS.CATALOGO_VER,
-    PERMISSIONS.OPERACIONES_VER
+    'ordenes:crear', 'ordenes:ver', 'ordenes:enviar', 'mesas:ver', 'mesas:limpiar'
   ],
   cocinero: [
-    PERMISSIONS.CATALOGO_VER
+    'ordenes:ver', 'cocina:ver', 'cocina:operar'
+  ],
+  bartender: [
+    'ordenes:ver', 'cocina:ver', 'cocina:operar'
   ]
 };

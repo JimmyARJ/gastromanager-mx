@@ -1,4 +1,4 @@
-﻿# Modelo de Seguridad y Amenazas (Threat Model)
+# Modelo de Seguridad y Amenazas (Threat Model)
 
 ## 1. Identificación y Autenticación
 - **No se usan contraseñas estáticas**: El login en POS exige username + PIN de acceso.

@@ -1,4 +1,4 @@
-﻿# GastroManager MX
+# GastroManager MX
 
 SaaS Multi-Tenant para administración de restaurantes y punto de venta.
 

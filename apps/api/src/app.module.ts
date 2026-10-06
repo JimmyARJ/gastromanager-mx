@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { CsrfMiddleware } from './common/middlewares/csrf.middleware';
+import { Module, MiddlewareConsumer, RequestMethod } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ClsModule } from 'nestjs-cls';
 import { PrismaModule } from './prisma/prisma.module';
@@ -6,6 +7,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { CatalogoModule } from './modules/catalogo/catalogo.module';
 import { OperacionesModule } from './modules/operaciones/operaciones.module';
 import { ConfiguracionModule } from './modules/configuracion/configuracion.module';
+import { CocinaModule } from './modules/cocina/cocina.module'; from './modules/configuracion/configuracion.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './modules/auth/auth.guard';
@@ -19,13 +21,13 @@ import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
     }),
     ClsModule.forRoot({
       global: true,
-      middleware: { mount: true }, // Se eliminó la inyección insegura por header
+      middleware: { mount: true }, // Se eliminÃƒÆ’Ã‚Â³ la inyecciÃƒÆ’Ã‚Â³n insegura por header
     }),
     PrismaModule,
     AuthModule,
     CatalogoModule,
     OperacionesModule,
-    ConfiguracionModule,
+    ConfiguracionModule, CocinaModule,
     AuditModule,
   ],
   providers: [
@@ -33,4 +35,10 @@ import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
     { provide: APP_GUARD, useClass: PermissionsGuard }
   ],
 })
-export class AppModule {}
+export class AppModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(CsrfMiddleware).forRoutes({ path: '*', method: RequestMethod.ALL });
+  }
+}
+
+

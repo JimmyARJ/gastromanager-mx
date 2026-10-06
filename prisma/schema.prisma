@@ -52,23 +52,23 @@ datasource db {
 /// Cada tenant = 1 restaurante fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­sico.
 /// El campo `slug` se usa para subdominios: "tacos-el-patron.gastromanager.mx"
 model Tenant {
-  id        String   @id @default(uuid()) @db.Uuid
-  nombre    String   @db.VarChar(100)
-  slug      String   @unique @db.VarChar(50) // URL-safe: "tacos-el-patron"
-  plan      String   @default("trial") @db.VarChar(20)
+  id     String @id @default(uuid()) @db.Uuid
+  nombre String @db.VarChar(100)
+  slug   String @unique @db.VarChar(50) // URL-safe: "tacos-el-patron"
+  plan   String @default("trial") @db.VarChar(20)
 
   // ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¿Por quÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â© JSONB para config?
   // Porque cada restaurante configura sus propinas de forma diferente.
   // JSONB nos permite guardar un objeto flexible sin crear 10 columnas
   // que la mayorÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­a estarÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­an vacÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­as. PostgreSQL puede indexar y consultar JSONB.
-  configPropinas Json @default("{\"modo\": \"mesero_100\"}") @map("config_propinas")
-  ivaTasa        Decimal   @default(0.16) @db.Decimal(5,4) @map("iva_tasa")
-  configFiscal   Json?                                       @map("config_fiscal")
+  configPropinas Json    @default("{\"modo\": \"mesero_100\"}") @map("config_propinas")
+  ivaTasa        Decimal @default(0.16) @map("iva_tasa") @db.Decimal(5, 4)
+  configFiscal   Json?   @map("config_fiscal")
 
-  maxMesas    Int     @default(10)  @map("max_mesas")
-  maxPersonal Int     @default(5)   @map("max_personal")
-  timezone    String  @default("America/Mexico_City") @db.VarChar(50)
-  activo      Boolean @default(true)
+  maxMesas    Int       @default(10) @map("max_mesas")
+  maxPersonal Int       @default(5) @map("max_personal")
+  timezone    String    @default("America/Mexico_City") @db.VarChar(50)
+  activo      Boolean   @default(true)
   trialEndsAt DateTime? @map("trial_ends_at") @db.Timestamptz()
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
@@ -103,15 +103,15 @@ model Tenant {
 /// Cada vez que un tenant renueva o cambia de plan, se crea un nuevo registro.
 /// AsÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­ tienes historial completo de facturaciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n.
 model Subscription {
-  id           String   @id @default(uuid()) @db.Uuid
-  tenantId     String   @map("tenant_id") @db.Uuid
-  plan         String   @db.VarChar(20)
-  status       String   @db.VarChar(20) // active, past_due, cancelled
-  periodStart  DateTime @map("period_start") @db.Timestamptz()
-  periodEnd    DateTime @map("period_end") @db.Timestamptz()
-  monthlyPrice Decimal  @map("monthly_price") @db.Decimal(10, 2)
-  paymentMethod String? @map("payment_method") @db.VarChar(50)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  plan          String   @db.VarChar(20)
+  status        String   @db.VarChar(20) // active, past_due, cancelled
+  periodStart   DateTime @map("period_start") @db.Timestamptz()
+  periodEnd     DateTime @map("period_end") @db.Timestamptz()
+  monthlyPrice  Decimal  @map("monthly_price") @db.Decimal(10, 2)
+  paymentMethod String?  @map("payment_method") @db.VarChar(50)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
@@ -156,35 +156,35 @@ model Role {
 /// la referencia. Con "soft delete" lo marcas como eliminado
 /// pero sus datos siguen ahÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­ para reportes.
 model Personal {
-  id             Int       @id @default(autoincrement())
-  tenantId       String    @map("tenant_id") @db.Uuid
-  nombreCompleto String    @map("nombre_completo") @db.VarChar(100)
-  username       String    @db.VarChar(50)
-  passwordHash   String    @map("password_hash") @db.VarChar(255)
-  pinAcceso      String?   @map("pin_acceso") @db.VarChar(255) // hash, NO texto plano
-  rolId          Int       @map("rol_id")
-  avatarUrl      String?   @map("avatar_url") @db.VarChar(255)
-  tokenVersion    Int       @default(1) @map("token_version")
-  intentosFallidos Int      @default(0) @map("intentos_fallidos")
-  bloqueadoHasta  DateTime? @map("bloqueado_hasta") @db.Timestamptz()
-  activo         Boolean   @default(true)
-  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz()
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+  id               Int       @id @default(autoincrement())
+  tenantId         String    @map("tenant_id") @db.Uuid
+  nombreCompleto   String    @map("nombre_completo") @db.VarChar(100)
+  username         String    @db.VarChar(50)
+  passwordHash     String    @map("password_hash") @db.VarChar(255)
+  pinAcceso        String?   @map("pin_acceso") @db.VarChar(255) // hash, NO texto plano
+  rolId            Int       @map("rol_id")
+  avatarUrl        String?   @map("avatar_url") @db.VarChar(255)
+  tokenVersion     Int       @default(1) @map("token_version")
+  intentosFallidos Int       @default(0) @map("intentos_fallidos")
+  bloqueadoHasta   DateTime? @map("bloqueado_hasta") @db.Timestamptz()
+  activo           Boolean   @default(true)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz()
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
   rol    Role   @relation(fields: [rolId], references: [id])
 
   // Relaciones inversas ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â "este empleado aparece en estas tablas como referencia"
-  ordenesMesero      Orden[]    @relation("mesero")
-  ordenesCanceladas  Orden[]    @relation("cancelador")
-  detallesCancelados DetalleOrden[] @relation("canceladorDetalle")
-  turnos             Turno[]
+  ordenesMesero         Orden[]                @relation("mesero")
+  ordenesCanceladas     Orden[]                @relation("cancelador")
+  detallesCancelados    DetalleOrden[]         @relation("canceladorDetalle")
+  turnos                Turno[]
   descuentosAutorizados Descuento[]
-  pagosCreados       Pago[]
-  poolPropinas       PoolPropinasTurno[]
-  propinasRecibidas  PropinaDistribucion[]
-  movInventario      MovimientoInventario[]
+  pagosCreados          Pago[]
+  poolPropinas          PoolPropinasTurno[]
+  propinasRecibidas     PropinaDistribucion[]
+  movInventario         MovimientoInventario[]
 
   // CombinaciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Âºnica: no puede haber 2 "carlos.m" en el mismo restaurante
   @@unique([tenantId, username])
@@ -195,11 +195,11 @@ model Personal {
 /// Zonas fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­sicas del restaurante: "Terraza", "SalÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n Principal", "Barra".
 /// Sirve para agrupar mesas visualmente en el mapa y para filtros en reportes.
 model Zona {
-  id       Int      @id @default(autoincrement())
-  tenantId String   @map("tenant_id") @db.Uuid
-  nombre   String   @db.VarChar(50)
-  orden    Int      @default(0) // para ordenar en la UI
-  activa   Boolean  @default(true)
+  id       Int     @id @default(autoincrement())
+  tenantId String  @map("tenant_id") @db.Uuid
+  nombre   String  @db.VarChar(50)
+  orden    Int     @default(0) // para ordenar en la UI
+  activa   Boolean @default(true)
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
   mesas  Mesa[]
@@ -258,15 +258,15 @@ model Impresora {
 /// El campo `color` permite al admin asignar un color a cada categorÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­a
 /// para que los botones en el comandero sean visualmente distintos.
 model Categoria {
-  id           Int       @id @default(autoincrement())
-  tenantId     String    @map("tenant_id") @db.Uuid
-  nombre       String    @db.VarChar(50)
-  color        String?   @db.VarChar(7)  // hex: "#FF6B35"
-  icono        String?   @db.VarChar(50)
-  impresoraId  Int?      @map("impresora_id")
-  orden        Int       @default(0)
-  activa       Boolean   @default(true)
-  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz()
+  id          Int       @id @default(autoincrement())
+  tenantId    String    @map("tenant_id") @db.Uuid
+  nombre      String    @db.VarChar(50)
+  color       String?   @db.VarChar(7) // hex: "#FF6B35"
+  icono       String?   @db.VarChar(50)
+  impresoraId Int?      @map("impresora_id")
+  orden       Int       @default(0)
+  activa      Boolean   @default(true)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz()
 
   tenant    Tenant     @relation(fields: [tenantId], references: [id])
   impresora Impresora? @relation(fields: [impresoraId], references: [id])
@@ -288,15 +288,15 @@ model Categoria {
 ///   - min=1, max=1 ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ radio buttons (obligatorio elegir uno, como tÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©rmino)
 ///   - min=0, max=3 ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ checkboxes opcionales (como extras)
 model ModificadorGrupo {
-  id           Int     @id @default(autoincrement())
-  tenantId     String  @map("tenant_id") @db.Uuid
-  nombre       String  @db.VarChar(50)
-  seleccionMin Int     @default(0) @map("seleccion_min")
-  seleccionMax Int     @default(1) @map("seleccion_max")
+  id           Int      @id @default(autoincrement())
+  tenantId     String   @map("tenant_id") @db.Uuid
+  nombre       String   @db.VarChar(50)
+  seleccionMin Int      @default(0) @map("seleccion_min")
+  seleccionMax Int      @default(1) @map("seleccion_max")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
-  tenant   Tenant              @relation(fields: [tenantId], references: [id])
-  opciones ModificadorOpcion[]
+  tenant    Tenant                @relation(fields: [tenantId], references: [id])
+  opciones  ModificadorOpcion[]
   // RelaciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n M:N con productos (a travÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©s de tabla pivot)
   productos ProductoModificador[]
 
@@ -349,8 +349,8 @@ model Producto {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id])
-  categoria Categoria  @relation(fields: [categoriaId], references: [id])
+  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  categoria Categoria @relation(fields: [categoriaId], references: [id])
 
   // RelaciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n M:N con modificadores (tabla pivot)
   modificadores ProductoModificador[]
@@ -409,6 +409,10 @@ model Turno {
 
   @@index([tenantId])
   @@map("turnos")
+  efectivoEsperado Decimal? @map("efectivo_esperado") @db.Decimal(10, 2)
+  efectivoFisico   Decimal? @map("efectivo_fisico") @db.Decimal(10, 2)
+  diferencia       Decimal? @db.Decimal(10, 2)
+  desgloseZ        Json?    @map("desglose_z")
 }
 
 /// ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“rdenes (cuentas).
@@ -426,26 +430,26 @@ model Turno {
 /// Guardar estos totales desnormalizados es un trade-off intencional:
 /// sacrificas un poco de normalizaciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n a cambio de velocidad en queries y reportes.
 model Orden {
-  id                 BigInt    @id @default(autoincrement())
-  tenantId           String    @map("tenant_id") @db.Uuid
-  folio              String    @db.VarChar(20)
-  mesaId             Int?      @map("mesa_id")
-  meseroId           Int       @map("mesero_id")
-  turnoId            Int?      @map("turno_id")
-  numComensales      Int       @default(1) @map("num_comensales")
-  tipo               String    @default("dine_in") @db.VarChar(20)
-  estatus            String    @default("abierta") @db.VarChar(20)
-  subtotal           Decimal   @default(0) @db.Decimal(10, 2)
-  descuento          Decimal   @default(0) @db.Decimal(10, 2)
-  impuestos          Decimal   @default(0) @db.Decimal(10, 2)
-  total              Decimal   @default(0) @db.Decimal(10, 2)
-  notas              String?   @db.Text
-  fechaApertura      DateTime  @default(now()) @map("fecha_apertura") @db.Timestamptz()
-  fechaCierre        DateTime? @map("fecha_cierre") @db.Timestamptz()
-  canceladaPor       Int?      @map("cancelada_por")
-  motivoCancelacion  String?   @map("motivo_cancelacion") @db.Text
-  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+  id                BigInt    @id @default(autoincrement())
+  tenantId          String    @map("tenant_id") @db.Uuid
+  folio             String    @db.VarChar(20)
+  mesaId            Int?      @map("mesa_id")
+  meseroId          Int       @map("mesero_id")
+  turnoId           Int?      @map("turno_id")
+  numComensales     Int       @default(1) @map("num_comensales")
+  tipo              String    @default("dine_in") @db.VarChar(20)
+  estatus           String    @default("abierta") @db.VarChar(20)
+  subtotal          Decimal   @default(0) @db.Decimal(10, 2)
+  descuento         Decimal   @default(0) @db.Decimal(10, 2)
+  impuestos         Decimal   @default(0) @db.Decimal(10, 2)
+  total             Decimal   @default(0) @db.Decimal(10, 2)
+  notas             String?   @db.Text
+  fechaApertura     DateTime  @default(now()) @map("fecha_apertura") @db.Timestamptz()
+  fechaCierre       DateTime? @map("fecha_cierre") @db.Timestamptz()
+  canceladaPor      Int?      @map("cancelada_por")
+  motivoCancelacion String?   @map("motivo_cancelacion") @db.Text
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
 
   tenant     Tenant    @relation(fields: [tenantId], references: [id])
   mesa       Mesa?     @relation(fields: [mesaId], references: [id])
@@ -458,9 +462,9 @@ model Orden {
   propinas   Propina[]
   descuentos Descuento[]
 
+  @@unique([tenantId, folio])
   @@index([tenantId, estatus, fechaApertura(sort: Desc)])
   @@index([mesaId, estatus])
-  @@unique([tenantId, folio])
   @@map("ordenes")
 }
 
@@ -500,22 +504,28 @@ model DetalleOrden {
   @@index([ordenId])
   @@index([estado])
   @@map("detalles_orden")
+  estado            String    @default("PENDIENTE") @db.VarChar(20)
+  horaEnviado       DateTime? @map("hora_enviado") @db.Timestamptz()
+  horaInicio        DateTime? @map("hora_inicio") @db.Timestamptz()
+  horaListo         DateTime? @map("hora_listo") @db.Timestamptz()
+  tiempoPreparacion Int?      @map("tiempo_preparacion")
+  ronda             Int       @default(0)
 }
 
 /// Pagos realizados sobre una orden.
 /// Una orden puede tener MÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡LTIPLES pagos (split de cuenta):
 /// "La mitad con tarjeta, la mitad con efectivo."
 model Pago {
-  id          BigInt   @id @default(autoincrement())
-  tenantId    String   @map("tenant_id") @db.Uuid
-  ordenId     BigInt   @map("orden_id")
-  metodoPago  String   @map("metodo_pago") @db.VarChar(50)
-  monto       Decimal  @db.Decimal(10, 2)
-  referencia  String?  @db.VarChar(100)
-  idempotencyKey String? @unique @map("idempotency_key") @db.VarChar(100) // ref. de terminal bancaria
-  turnoId     Int?     @map("turno_id")
-  createdBy   Int?     @map("created_by")
-  fechaPago   DateTime @default(now()) @map("fecha_pago") @db.Timestamptz()
+  id             BigInt   @id @default(autoincrement())
+  tenantId       String   @map("tenant_id") @db.Uuid
+  ordenId        BigInt   @map("orden_id")
+  metodoPago     String   @map("metodo_pago") @db.VarChar(50)
+  monto          Decimal  @db.Decimal(10, 2)
+  referencia     String?  @db.VarChar(100)
+  idempotencyKey String?  @unique @map("idempotency_key") @db.VarChar(100) // ref. de terminal bancaria
+  turnoId        Int?     @map("turno_id")
+  createdBy      Int?     @map("created_by")
+  fechaPago      DateTime @default(now()) @map("fecha_pago") @db.Timestamptz()
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id])
   orden    Orden     @relation(fields: [ordenId], references: [id])
@@ -587,11 +597,11 @@ model PropinaDistribucion {
 /// Registro de quiÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©nes participan en el pool de propinas de un turno.
 /// Si el modo es "por_horas", horasTrabajadas determina el prorrateo.
 model PoolPropinasTurno {
-  id               Int     @id @default(autoincrement())
-  tenantId         String  @map("tenant_id") @db.Uuid
-  turnoId          Int     @map("turno_id")
-  personalId       Int     @map("personal_id")
-  horasTrabajadas  Decimal? @map("horas_trabajadas") @db.Decimal(4, 2)
+  id              Int      @id @default(autoincrement())
+  tenantId        String   @map("tenant_id") @db.Uuid
+  turnoId         Int      @map("turno_id")
+  personalId      Int      @map("personal_id")
+  horasTrabajadas Decimal? @map("horas_trabajadas") @db.Decimal(4, 2)
 
   tenant   Tenant   @relation(fields: [tenantId], references: [id])
   turno    Turno    @relation(fields: [turnoId], references: [id])
@@ -619,10 +629,10 @@ model Descuento {
   autorizadoPor Int      @map("autorizado_por")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
-  tenant     Tenant        @relation(fields: [tenantId], references: [id])
-  orden      Orden?        @relation(fields: [ordenId], references: [id])
-  detalle    DetalleOrden? @relation(fields: [detalleId], references: [id])
-  autorizador Personal     @relation(fields: [autorizadoPor], references: [id])
+  tenant      Tenant        @relation(fields: [tenantId], references: [id])
+  orden       Orden?        @relation(fields: [ordenId], references: [id])
+  detalle     DetalleOrden? @relation(fields: [detalleId], references: [id])
+  autorizador Personal      @relation(fields: [autorizadoPor], references: [id])
 
   @@map("descuentos")
 }
@@ -630,15 +640,15 @@ model Descuento {
 /// Clientes para facturaciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n electrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³nica (CFDI 4.0).
 /// Todos los campos son obligatorios por requisito del SAT.
 model ClienteFacturacion {
-  id             Int      @id @default(autoincrement())
-  tenantId       String   @map("tenant_id") @db.Uuid
-  rfc            String   @db.VarChar(13)
-  razonSocial    String   @map("razon_social") @db.VarChar(255) // MAYÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡SCULAS
-  regimenFiscal  String   @map("regimen_fiscal") @db.VarChar(5) // cÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³digo SAT
-  usoCfdi        String   @default("G03") @map("uso_cfdi") @db.VarChar(5)
-  codigoPostal   String   @map("codigo_postal") @db.VarChar(5)
-  correo         String   @db.VarChar(150)
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  id            Int      @id @default(autoincrement())
+  tenantId      String   @map("tenant_id") @db.Uuid
+  rfc           String   @db.VarChar(13)
+  razonSocial   String   @map("razon_social") @db.VarChar(255) // MAYÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡SCULAS
+  regimenFiscal String   @map("regimen_fiscal") @db.VarChar(5) // cÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³digo SAT
+  usoCfdi       String   @default("G03") @map("uso_cfdi") @db.VarChar(5)
+  codigoPostal  String   @map("codigo_postal") @db.VarChar(5)
+  correo        String   @db.VarChar(150)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
@@ -692,15 +702,15 @@ model Receta {
 /// Esto es CRÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚ÂTICO para auditorÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­a: si el stock dice 5kg pero
 /// solo hay 3kg, puedes rastrear quÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â© pasÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³.
 model MovimientoInventario {
-  id         BigInt   @id @default(autoincrement())
-  tenantId   String   @map("tenant_id") @db.Uuid
-  insumoId   Int      @map("insumo_id")
-  tipo       String   @db.VarChar(20) // entrada, salida, merma, ajuste
-  cantidad   Decimal  @db.Decimal(10, 3) // positivo o negativo
-  referencia  String?  @db.VarChar(100)
-  idempotencyKey String? @unique @map("idempotency_key") @db.VarChar(100) // "Orden #142" o "Compra a Proveedor X"
-  personalId Int?     @map("personal_id")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  id             BigInt   @id @default(autoincrement())
+  tenantId       String   @map("tenant_id") @db.Uuid
+  insumoId       Int      @map("insumo_id")
+  tipo           String   @db.VarChar(20) // entrada, salida, merma, ajuste
+  cantidad       Decimal  @db.Decimal(10, 3) // positivo o negativo
+  referencia     String?  @db.VarChar(100)
+  idempotencyKey String?  @unique @map("idempotency_key") @db.VarChar(100) // "Orden #142" o "Compra a Proveedor X"
+  personalId     Int?     @map("personal_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id])
   insumo   Insumo    @relation(fields: [insumoId], references: [id])
@@ -743,4 +753,23 @@ model FolioCounter {
   ultimo   Int    @default(0)
 
   @@map("folio_counters")
+}
+
+
+model CajaMovimiento {
+  id          BigInt   @id @default(autoincrement())
+  tenantId    String   @map("tenant_id") @db.Uuid
+  turnoId     Int      @map("turno_id")
+  tipo        String   @db.VarChar(20) // INGRESO, RETIRO
+  monto       Decimal  @db.Decimal(10, 2)
+  motivo      String   @db.VarChar(255)
+  personalId  Int      @map("personal_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  turno    Turno    @relation(fields: [turnoId], references: [id])
+  personal Personal @relation(fields: [personalId], references: [id])
+
+  @@index([tenantId, turnoId])
+  @@map("caja_movimientos")
 }

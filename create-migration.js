@@ -1,4 +1,4 @@
-﻿const fs = require('fs');
+const fs = require('fs');
 const path = require('path');
 const dir = 'prisma/migrations/20261005160000_rls_isolate_tenants';
 fs.mkdirSync(dir, { recursive: true });

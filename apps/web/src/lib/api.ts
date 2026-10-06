@@ -1,37 +1,45 @@
-﻿// lib/api.ts — Cliente HTTP (Idempotencia y Manejo de Errores)
+// lib/api.ts — Cliente HTTP con Credenciales y CSRF
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+const API_URL = '/api'; // Gracias a los rewrites, todo pasa por el mismo dominio
 
 interface RequestOptions {
   method?: string;
   body?: any;
-  token?: string;
 }
 
-async function request<T>(endpoint: string, opts: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, token } = opts;
+async function request<T>(endpoint: string, opts: RequestOptions = {}, retries = 1): Promise<T> {
+  const { method = 'GET', body } = opts;
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
 
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-
-  // Inyectar Idempotency-Key para mutaciones
   if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
     headers['Idempotency-Key'] = crypto.randomUUID();
   }
 
-  const res = await fetch(`${API_URL}${endpoint}`, {
+  const doFetch = async () => fetch(`${API_URL}${endpoint}`, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
+    credentials: 'include'
   });
 
-  if (!res.ok) {
-    if (res.status === 401 && typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('auth:unauthorized'));
+  let res = await doFetch();
+
+  if (res.status === 401 && retries > 0) {
+    // Intentar refrescar la sesión
+    const refreshRes = await fetch(`${API_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
+    if (refreshRes.ok) {
+      res = await doFetch();
+    } else {
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('auth:unauthorized'));
     }
+  } else if (res.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('auth:unauthorized'));
+  }
+
+  if (!res.ok) {
     const error = await res.json().catch(() => ({ mensaje: 'Error de red' }));
     if (res.status === 403) throw new Error('Permisos insuficientes para esta acción (403)');
     throw new Error(error.mensaje || error.message || `Error ${res.status}`);
@@ -43,42 +51,38 @@ async function request<T>(endpoint: string, opts: RequestOptions = {}): Promise<
 export const api = {
   auth: {
     login: (data: { slug: string; username: string; password: string }) =>
-      request<{ token: string; tenant: any; user: any }>('/auth/login', { method: 'POST', body: data }),
+      request<{ tenant: any; user: any }>('/auth/login', { method: 'POST', body: data }),
     loginPin: (data: { slug: string; username: string; pin: string }) =>
-      request<{ token: string; tenant: any; user: any }>('/auth/pin', { method: 'POST', body: data }),
-    me: (token: string) => request<any>('/auth/me', { token }),
+      request<{ tenant: any; user: any }>('/auth/pin', { method: 'POST', body: data }),
+    logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
+    me: () => request<any>('/auth/me'),
   },
   catalogo: {
-    categorias: (token: string) => request<any[]>('/catalogo/categorias', { token }),
-    productos: (token: string, categoriaId?: number) =>
-      request<any[]>(`/catalogo/productos${categoriaId ? `?categoriaId=${categoriaId}` : ''}`, { token }),
-    modificadores: (token: string) => request<any[]>('/catalogo/modificadores', { token }),
+    categorias: () => request<any[]>('/catalogo/categorias'),
+    productos: (categoriaId?: number) =>
+      request<any[]>(`/catalogo/productos${categoriaId ? `?categoriaId=${categoriaId}` : ''}`),
+    modificadores: () => request<any[]>('/catalogo/modificadores'),
   },
   operaciones: {
-    mesas: (token: string) => request<any[]>('/operaciones/mesas', { token }),
-    updateMesa: (token: string, id: number, estado: string) =>
-      request<any>(`/operaciones/mesas/${id}`, { method: 'PATCH', token, body: { estado } }),
-    crearOrden: (token: string, data: any) =>
-      request<any>('/operaciones/ordenes', { method: 'POST', token, body: data }),
-    getOrden: (token: string, id: string) => request<any>(`/operaciones/ordenes/${id}`, { token }),
-    ordenesMesa: (token: string, mesaId: number) => request<any[]>(`/operaciones/ordenes/mesa/${mesaId}`, { token }),
-    addItems: (token: string, ordenId: string, detalles: any[]) =>
-      request<any>(`/operaciones/ordenes/${ordenId}/items`, { method: 'POST', token, body: { detalles } }),
-    cerrarOrden: (token: string, ordenId: string) =>
-      request<any>(`/operaciones/ordenes/${ordenId}/cerrar`, { method: 'POST', token }),
-    registrarPago: (token: string, data: any) =>
-      request<any>('/operaciones/pagos', { method: 'POST', token, body: data }),
+    mesas: () => request<any[]>('/operaciones/mesas'),
+    updateMesa: (id: number, estado: string) =>
+      request<any>(`/operaciones/mesas/${id}`, { method: 'PATCH', body: { estado } }),
+    crearOrden: (data: any) => request<any>('/operaciones/ordenes', { method: 'POST', body: data }),
+    getOrden: (id: string) => request<any>(`/operaciones/ordenes/${id}`),
+    ordenesMesa: (mesaId: number) => request<any[]>(`/operaciones/ordenes/mesa/${mesaId}`),
+    addItems: (ordenId: string, detalles: any[]) =>
+      request<any>(`/operaciones/ordenes/${ordenId}/items`, { method: 'POST', body: { detalles } }),
+    cerrarOrden: (ordenId: string) => request<any>(`/operaciones/ordenes/${ordenId}/cerrar`, { method: 'POST' }),
+    registrarPago: (data: any) => request<any>('/operaciones/pagos', { method: 'POST', body: data }),
   },
   configuracion: {
-    zonas: (token: string) => request<any[]>('/configuracion/zonas', { token }),
-    roles: (token: string) => request<any[]>('/configuracion/roles', { token }),
-    personal: (token: string) => request<any[]>('/configuracion/personal', { token }),
+    zonas: () => request<any[]>('/configuracion/zonas'),
+    roles: () => request<any[]>('/configuracion/roles'),
+    personal: () => request<any[]>('/configuracion/personal'),
     turnos: {
-      abrir: (token: string, montoApertura: number) =>
-        request<any>('/configuracion/turnos/abrir', { method: 'POST', token, body: { montoApertura } }),
-      cerrar: (token: string, turnoId: number) =>
-        request<any>(`/configuracion/turnos/${turnoId}/cerrar`, { method: 'POST', token }),
-      activo: (token: string) => request<any>('/configuracion/turnos/activo', { token }),
+      abrir: (montoApertura: number) => request<any>('/configuracion/turnos/abrir', { method: 'POST', body: { montoApertura } }),
+      cerrar: (turnoId: number) => request<any>(`/configuracion/turnos/${turnoId}/cerrar`, { method: 'POST' }),
+      activo: () => request<any>('/configuracion/turnos/activo'),
     },
   },
 };

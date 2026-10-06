@@ -1,4 +1,4 @@
-﻿# Arquitectura de GastroManager MX
+# Arquitectura de GastroManager MX
 
 ## Topología del Monorepo
 El sistema utiliza Turborepo y pnpm para gestionar múltiples paquetes bajo un mismo repositorio:

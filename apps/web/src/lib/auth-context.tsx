@@ -1,90 +1,78 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
-import { api } from '@/lib/api';
+import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { api } from './api';
+import { useRouter } from 'next/navigation';
 
-interface User {
-  id: number;
-  nombreCompleto: string;
-  username: string;
-  rol: string;
-}
-
-interface Tenant {
-  id: string;
-  nombre: string;
-  slug: string;
-}
-
-interface AuthState {
-  token: string | null;
-  user: User | null;
-  tenant: Tenant | null;
+interface AuthContextType {
+  user: any | null;
+  tenant: any | null;
   isLoading: boolean;
-}
-
-interface AuthContextType extends AuthState {
-  login: (slug: string, username: string, password: string) => Promise<void>;
+  login: (slug: string, username: string, pass: string) => Promise<void>;
   loginPin: (slug: string, username: string, pin: string) => Promise<void>;
   logout: () => void;
 }
 
-const AuthContext = createContext<AuthContextType | null>(null);
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AuthState>({
-    token: null,
-    user: null,
-    tenant: null,
-    isLoading: true,
-  });
+export const AuthProvider = ({ children }: { children: ReactNode }) => {
+  const [user, setUser] = useState<any | null>(null);
+  const [tenant, setTenant] = useState<any | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const router = useRouter();
 
-  // Recuperar sesiÃƒÂ³n al cargar
-  useEffect(() => {
-    const saved = localStorage.getItem('gm_session');
-    if (saved) {
-      try {
-        const session = JSON.parse(saved);
-        setState({ ...session, isLoading: false });
-      } catch {
-        localStorage.removeItem('gm_session');
-        setState((s) => ({ ...s, isLoading: false }));
-      }
-    } else {
-      setState((s) => ({ ...s, isLoading: false }));
+  const verifySession = async () => {
+    try {
+      const userData = await api.auth.me();
+      setUser(userData);
+      // Aqui idealmente traeriamos el tenant tambien, pero por ahora lo dejamos simple.
+      setIsLoading(false);
+    } catch {
+      setUser(null);
+      setTenant(null);
+      setIsLoading(false);
     }
+  };
+
+  useEffect(() => {
+    verifySession();
+
+    const handleUnauthorized = () => {
+      logout();
+    };
+
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
   }, []);
 
-  const saveSession = useCallback((token: string, user: User, tenant: Tenant) => {
-    const session = { token, user, tenant };
-    localStorage.setItem('gm_session', JSON.stringify(session));
-    setState({ ...session, isLoading: false });
-  }, []);
+  const login = async (slug: string, username: string, pass: string) => {
+    const data = await api.auth.login({ slug, username, password: pass });
+    setUser(data.user);
+    if (data.tenant) setTenant(data.tenant);
+  };
 
-  const login = useCallback(async (slug: string, username: string, password: string) => {
-    const res = await api.auth.login({ slug, username, password });
-    saveSession(res.token, res.user, res.tenant);
-  }, [saveSession]);
+  const loginPin = async (slug: string, username: string, pin: string) => {
+    const data = await api.auth.loginPin({ slug, username, pin });
+    setUser(data.user);
+    if (data.tenant) setTenant(data.tenant);
+  };
 
-  const loginPin = useCallback(async (slug: string, pin: string) => {
-    const res = await api.auth.loginPin({ slug, username, pin });
-    saveSession(res.token, res.user, res.tenant);
-  }, [saveSession]);
-
-  const logout = useCallback(() => {
-    localStorage.removeItem('gm_session');
-    setState({ token: null, user: null, tenant: null, isLoading: false });
-  }, []);
+  const logout = async () => {
+    try { await api.auth.logout(); } catch (e) {}
+    setUser(null);
+    setTenant(null);
+    router.push('/');
+  };
 
   return (
-    <AuthContext.Provider value={{ ...state, login, loginPin, logout }}>
+    <AuthContext.Provider value={{ user, tenant, isLoading, login, loginPin, logout }}>
       {children}
     </AuthContext.Provider>
   );
-}
+};
 
-export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth debe usarse dentro de AuthProvider');
-  return ctx;
-}
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) throw new Error('useAuth debe usarse dentro de AuthProvider');
+  return context;
+};

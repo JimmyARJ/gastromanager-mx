@@ -1,19 +1,21 @@
 import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
-import { AuthService } from './auth.service';
+import * as jwt from 'jsonwebtoken';
 import { ClsService } from 'nestjs-cls';
-import { PrismaService } from '../../prisma/prisma.service';
 import { IS_PUBLIC_KEY } from '../../common/decorators/public.decorator';
+import { PrismaService } from '../../prisma/prisma.service';
+import { parseCookies } from '../../common/utils/cookie.util';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-  private usersCache = new Map<number, { data: any; expires: number }>();
+  private cache = new Map<number, { version: number; activo: boolean; timestamp: number }>();
 
   constructor(
-    private authService: AuthService,
+    private config: ConfigService,
+    private reflector: Reflector,
     private cls: ClsService,
     private prisma: PrismaService,
-    private reflector: Reflector
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -24,41 +26,41 @@ export class AuthGuard implements CanActivate {
     if (isPublic) return true;
 
     const request = context.switchToHttp().getRequest();
-    const authHeader = request.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Token de autenticación requerido');
-    }
+    const cookies = parseCookies(request.headers.cookie);
+    const token = cookies['access_token'] || this.extractTokenFromHeader(request);
 
-    const token = authHeader.split(' ')[1];
-    let payload;
+    if (!token) throw new UnauthorizedException('Token no provisto');
+
     try {
-      payload = this.authService.verifyToken(token);
-    } catch(e) {
+      const secret = this.config.get<string>('JWT_SECRET');
+      const payload: any = jwt.verify(token, secret!);
+
+      const now = Date.now();
+      let cached = this.cache.get(payload.sub);
+
+      if (!cached || now - cached.timestamp > 30000) {
+        const user = await this.prisma.runAsTenant(payload.tenantId, (tx) => 
+          tx.personal.findUnique({ where: { id: payload.sub }, select: { tokenVersion: true, activo: true } })
+        );
+        if (!user) throw new UnauthorizedException('Usuario eliminado');
+        cached = { version: user.tokenVersion || 1, activo: user.activo, timestamp: now };
+        this.cache.set(payload.sub, cached);
+      }
+
+      if (!cached.activo || cached.version !== payload.tokenVersion) {
+        throw new UnauthorizedException('Sesión revocada o usuario inactivo');
+      }
+
+      this.cls.set('TENANT_ID', payload.tenantId);
+      request.user = payload;
+      return true;
+    } catch {
       throw new UnauthorizedException('Token inválido o expirado');
     }
+  }
 
-    const userId = payload.sub;
-    const now = Date.now();
-    let user = this.usersCache.get(userId);
-
-    if (!user || user.expires < now) {
-      const dbUser = await this.prisma.personal.findUnique({ where: { id: userId } });
-      if (!dbUser) throw new UnauthorizedException('Usuario no existe');
-      
-      user = { data: dbUser, expires: now + 30000 }; // 30s cache
-      this.usersCache.set(userId, user);
-    }
-
-    if (!user.data.activo) throw new UnauthorizedException('Usuario inactivo');
-    if (user.data.tokenVersion !== payload.tokenVersion) {
-      throw new UnauthorizedException('Token revocado');
-    }
-
-    request.user = payload;
-    
-    // Configuración Segura CLS
-    this.cls.set('TENANT_ID', payload.tenantId);
-
-    return true;
+  private extractTokenFromHeader(request: any): string | undefined {
+    const [type, token] = request.headers.authorization?.split(' ') ?? [];
+    return type === 'Bearer' ? token : undefined;
   }
 }

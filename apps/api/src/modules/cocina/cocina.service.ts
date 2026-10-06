@@ -1,0 +1,71 @@
+﻿import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+
+@Injectable()
+export class CocinaService {
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  async getTicketsActivos() {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      // Retorna ordenes con items no servidos
+      const ordenes = await tx.orden.findMany({
+        where: {
+          status: { notIn: ['cerrada', 'cancelada'] },
+          detalles: { some: { estado: { notIn: ['SERVIDO'] } } }
+        },
+        include: {
+          mesa: true,
+          detalles: {
+            where: { estado: { notIn: ['SERVIDO'] } },
+            include: { producto: true }
+          }
+        },
+        orderBy: { createdAt: 'asc' }
+      });
+      return ordenes;
+    });
+  }
+
+  async updateEstadoDetalle(detalleId: bigint | number, nuevoEstado: string, personalId: number) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      const id = typeof detalleId === 'string' ? BigInt(detalleId) : detalleId;
+      const detalle = await tx.detalleOrden.findUnique({ where: { id } });
+      if (!detalle) throw new NotFoundException('Detalle no encontrado');
+
+      const data: any = { estado: nuevoEstado };
+      const ahora = new Date();
+
+      if (nuevoEstado === 'PREPARANDO' && detalle.estado === 'PENDIENTE') {
+        data.horaInicio = ahora;
+      } else if (nuevoEstado === 'LISTO' && detalle.estado === 'PREPARANDO') {
+        data.horaListo = ahora;
+        if (detalle.horaInicio) {
+          data.tiempoPreparacion = Math.floor((ahora.getTime() - detalle.horaInicio.getTime()) / 1000);
+        }
+      }
+
+      const res = await tx.detalleOrden.update({ where: { id }, data });
+      this.audit.record(personalId, 'CAMBIO_ESTADO', 'detalle_ordenes', id.toString(), null, { de: detalle.estado, a: nuevoEstado });
+      return res;
+    });
+  }
+
+  async bumpRonda(ordenId: string, ronda: number, personalId: number) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      // Marca todos los pendientes/preparando de esta ronda como LISTO
+      const detalles = await tx.detalleOrden.findMany({
+        where: { ordenId, ronda, estado: { in: ['PENDIENTE', 'PREPARANDO'] } }
+      });
+
+      const ahora = new Date();
+      await tx.detalleOrden.updateMany({
+        where: { ordenId, ronda, estado: { in: ['PENDIENTE', 'PREPARANDO'] } },
+        data: { estado: 'LISTO', horaListo: ahora }
+      });
+      
+      this.audit.record(personalId, 'BUMP_RONDA', 'ordenes', ordenId, null, { ronda, cantidad: detalles.length });
+      return { bumped: detalles.length };
+    });
+  }
+}
