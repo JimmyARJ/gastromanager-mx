@@ -1,17 +1,33 @@
 const fs = require('fs');
 let schema = fs.readFileSync('prisma/schema.prisma', 'utf8');
 
-schema = schema.replace(
-  /(model DetalleOrden \{[^}]*)(\n\})/,
-  "$1\n  estado            String    @default(\"PENDIENTE\") @db.VarChar(20)\n  horaEnviado       DateTime? @map(\"hora_enviado\") @db.Timestamptz()\n  horaInicio        DateTime? @map(\"hora_inicio\") @db.Timestamptz()\n  horaListo         DateTime? @map(\"hora_listo\") @db.Timestamptz()\n  tiempoPreparacion Int?      @map(\"tiempo_preparacion\")\n  ronda             Int       @default(0)$2"
-);
+// 1. Inyectar RefreshToken model
+if (!schema.includes('model RefreshToken')) {
+  schema += `\n
+model RefreshToken {
+  id        BigInt   @id @default(autoincrement())
+  tokenHash String   @map("token_hash") @db.VarChar(255)
+  userId    Int      @map("user_id")
+  family    String   @db.Uuid
+  nonce     String   @db.VarChar(100)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz()
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz()
+  tenantId  String   @map("tenant_id") @db.Uuid
 
-schema = schema.replace(
-  /(model Turno \{[^}]*)(\n\})/,
-  "$1\n  efectivoEsperado Decimal? @map(\"efectivo_esperado\") @db.Decimal(10, 2)\n  efectivoFisico   Decimal? @map(\"efectivo_fisico\") @db.Decimal(10, 2)\n  diferencia       Decimal? @db.Decimal(10, 2)\n  desgloseZ        Json?    @map(\"desglose_z\")$2"
-);
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  user     Personal @relation(fields: [userId], references: [id])
 
-schema += `\n
+  @@index([tenantId, userId])
+  @@index([family])
+  @@map("refresh_tokens")
+}
+`;
+}
+
+// 2. Inyectar CajaMovimiento
+if (!schema.includes('model CajaMovimiento')) {
+  schema += `\n
 model CajaMovimiento {
   id          BigInt   @id @default(autoincrement())
   tenantId    String   @map("tenant_id") @db.Uuid
@@ -30,4 +46,14 @@ model CajaMovimiento {
   @@map("caja_movimientos")
 }
 `;
+}
+
+// 3. Inyectar campos de Caja a Turno (Solo si no existen)
+if (!schema.includes('efectivoEsperado')) {
+  schema = schema.replace(
+    /(model Turno \{[^}]*)(\n\})/,
+    "$1\n  efectivoEsperado Decimal? @map(\"efectivo_esperado\") @db.Decimal(10, 2)\n  efectivoFisico   Decimal? @map(\"efectivo_fisico\") @db.Decimal(10, 2)\n  diferencia       Decimal? @db.Decimal(10, 2)\n  desgloseZ        Json?    @map(\"desglose_z\")\n  cajaMovimientos  CajaMovimiento[]$2"
+  );
+}
+
 fs.writeFileSync('prisma/schema.prisma', schema, 'utf8');

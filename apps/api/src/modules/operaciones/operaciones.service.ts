@@ -33,11 +33,11 @@ export class OperacionesService {
       const turno = await tx.turno.findFirst({ where: { tenantId, status: 'abierto' } });
       if (!turno) throw new ConflictException('TURNO_NO_ABIERTO');
 
-      // 2. Traer configuraciÃ³n de impuestos del restaurante
+      // 2. Traer configuraciÃƒÂ³n de impuestos del restaurante
       const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
       const ivaTasa = tenant?.ivaTasa || new Decimal(0.16);
 
-      // 3. GeneraciÃ³n AtÃ³mica de Folio (Evita colisiones en concurrencia masiva)
+      // 3. GeneraciÃƒÂ³n AtÃƒÂ³mica de Folio (Evita colisiones en concurrencia masiva)
       let ultimo = 1;
       const result: any[] = await tx.$queryRaw`
         UPDATE folio_counters SET ultimo = ultimo + 1 WHERE tenant_id = ${tenantId}::uuid RETURNING ultimo
@@ -64,10 +64,10 @@ export class OperacionesService {
         modificadores: d.modificadores || []
       }));
 
-      // 5. Motor MatemÃ¡tico Puro
+      // 5. Motor MatemÃƒÂ¡tico Puro
       const calc = calcularOrden({ items: pricingItems, ivaIncluido: true, ivaTasa });
 
-      // 6. TransacciÃ³n final insertando orden y ocupando mesa
+      // 6. TransacciÃƒÂ³n final insertando orden y ocupando mesa
       const orden = await tx.orden.create({
         data: {
           tenantId, 
@@ -161,7 +161,7 @@ export class OperacionesService {
 
   async cerrarOrden(ordenId: bigint) {
     return this.prisma.withTenant(async (tx) => {
-      // Bloqueo pesimista: Nadie mÃ¡s puede leer/modificar esta orden hasta que la transacciÃ³n termine
+      // Bloqueo pesimista: Nadie mÃƒÂ¡s puede leer/modificar esta orden hasta que la transacciÃƒÂ³n termine
       const ordenRows: any[] = await tx.$queryRaw`
         SELECT id, estatus, mesa_id FROM ordenes WHERE id = ${ordenId} FOR UPDATE
       `;
@@ -182,7 +182,7 @@ export class OperacionesService {
         if (pagoExistente) return pagoExistente;
       }
 
-      // 2. Bloqueo de orden: Evitar pagos simultÃ¡neos sobre la misma orden
+      // 2. Bloqueo de orden: Evitar pagos simultÃƒÂ¡neos sobre la misma orden
       const ordenRows: any[] = await tx.$queryRaw`
         SELECT id, estatus FROM ordenes WHERE id = ${BigInt(dto.ordenId)} FOR UPDATE
       `;
@@ -214,6 +214,36 @@ export class OperacionesService {
         });
       }
       return pago;
+    });
+  }
+
+  async enviarCocina(ordenId: bigint | number) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
+      const orden = await tx.orden.findUnique({
+        where: { id },
+        include: { detalles: true }
+      });
+      if (!orden || orden.status === 'cerrada' || orden.status === 'cancelada') {
+        throw new ConflictException('Orden inválida para enviar a cocina');
+      }
+
+      // Buscar items no enviados
+      const pendientes = orden.detalles.filter(d => !d.horaEnviado);
+      if (pendientes.length === 0) return { message: 'No hay items pendientes de enviar', count: 0 };
+
+      // Calcular ronda max
+      const enviados = orden.detalles.filter(d => !!d.horaEnviado);
+      const maxRonda = enviados.length > 0 ? Math.max(...enviados.map(d => d.ronda)) : 0;
+      const nuevaRonda = maxRonda + 1;
+
+      // Actualizar a enviados
+      const result = await tx.detalleOrden.updateMany({
+        where: { ordenId: id, horaEnviado: null },
+        data: { horaEnviado: new Date(), ronda: nuevaRonda, estado: 'PENDIENTE' }
+      });
+
+      return { message: 'Orden enviada a cocina', itemsEnviados: result.count, ronda: nuevaRonda };
     });
   }
 }

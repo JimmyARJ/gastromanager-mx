@@ -8,7 +8,7 @@ import { AuthGuard } from '../auth/auth.guard';
 export class OperacionesController {
   constructor(private readonly operacionesService: OperacionesService) {}
 
-  // ─── MESAS ───
+  // â”€â”€â”€ MESAS â”€â”€â”€
   @Get('mesas')
   findAllMesas() {
     return this.operacionesService.findAllMesas();
@@ -19,7 +19,7 @@ export class OperacionesController {
     return this.operacionesService.updateMesaEstado(id, dto.estado);
   }
 
-  // ─── ÓRDENES ───
+  // â”€â”€â”€ Ã“RDENES â”€â”€â”€
   @Post('ordenes')
   createOrden(@Body() dto: CreateOrdenDto, @Req() req: any) {
     return this.operacionesService.createOrden(dto, req.user.sub);
@@ -45,9 +45,15 @@ export class OperacionesController {
     return this.operacionesService.cerrarOrden(BigInt(id));
   }
 
-  // ─── PAGOS ───
+  // â”€â”€â”€ PAGOS â”€â”€â”€
   @Post('pagos')
   registrarPago(@Body() dto: CreatePagoDto) {
     return this.operacionesService.registrarPago(dto);
+  }
+
+  @RequirePermissions('ordenes:enviar')
+  @Post('ordenes/:id/enviar-cocina')
+  enviarCocina(@Param('id') id: string) {
+    return this.operacionesService.enviarCocina(id as any);
   }
 }
