@@ -197,8 +197,8 @@ export class OperacionesService {
       });
 
       if (dto.propinaMonto && dto.propinaMonto > 0) {
-        // Obtener config de propinas del tenant
-        const tenant = await tx.tenant.findFirst();
+        // Obtener config de propinas del tenant usando su UUID estricto
+        const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
         await tx.propina.create({
           data: {
             tenantId,

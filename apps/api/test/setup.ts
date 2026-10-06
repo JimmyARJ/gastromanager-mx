@@ -1,4 +1,4 @@
-﻿import { execSync } from 'child_process';
+import { execSync } from 'child_process';
 import * as path from 'path';
 
 export default async () => {
@@ -12,7 +12,7 @@ export default async () => {
   const rootDir = path.resolve(__dirname, '../../../');
   
   console.log('[Test Setup] Aplicando migraciones y creando base gastromanager_test...');
-  execSync('npx prisma db push --accept-data-loss', { stdio: 'inherit', cwd: rootDir });
+  execSync('npx prisma migrate reset --force --skip-seed', { stdio: 'inherit', cwd: rootDir });
   
   console.log('[Test Setup] Inyectando roles de aplicacion (app_user)...');
   execSync('npx tsx scripts/db-setup-app-role.ts', { stdio: 'inherit', cwd: rootDir });
