@@ -9,9 +9,9 @@ import { parseCookies } from '../../common/utils/cookie.util';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  private setCookies(res: Response, tokens: { accessToken: string; refreshToken: string }) {
+  private setCookies(res: Response, tokens: { token: string; refreshToken: string }) {
     const isProd = process.env.NODE_ENV === 'production';
-    res.cookie('access_token', tokens.accessToken, { 
+    res.cookie('access_token', tokens.token, { 
       httpOnly: true, secure: isProd, sameSite: 'lax', maxAge: 15 * 60 * 1000 
     });
     res.cookie('refresh_token', tokens.refreshToken, { 
@@ -24,7 +24,7 @@ export class AuthController {
   async register(@Body() dto: RegisterTenantDto, @Res({ passthrough: true }) res: Response) {
     const data = await this.authService.register(dto);
     this.setCookies(res, data.tokens);
-    return { tenant: data.tenant, user: data.user };
+    return { tenant: data.tenant, user: data.user, token: data.tokens.token };
   }
 
   @Public()
@@ -32,7 +32,7 @@ export class AuthController {
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const data = await this.authService.login(dto);
     this.setCookies(res, data.tokens);
-    return { user: data.user };
+    return { user: data.user, token: data.tokens.token };
   }
 
   @Public()
@@ -40,7 +40,7 @@ export class AuthController {
   async loginWithPin(@Body() dto: PinLoginDto, @Res({ passthrough: true }) res: Response) {
     const data = await this.authService.loginWithPin(dto);
     this.setCookies(res, data.tokens);
-    return { user: data.user };
+    return { user: data.user, token: data.tokens.token };
   }
 
   @Public()

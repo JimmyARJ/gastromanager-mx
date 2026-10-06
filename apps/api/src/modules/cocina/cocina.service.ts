@@ -12,7 +12,7 @@ export class CocinaService {
       // Retorna ordenes con items no servidos
       const ordenes = await tx.orden.findMany({
         where: {
-          status: { notIn: ['cerrada', 'cancelada'] },
+          estatus: { notIn: ['cerrada', 'cancelada'] },
           detalles: { some: { estado: { notIn: ['SERVIDO'] } } }
         },
         include: {
@@ -41,8 +41,8 @@ export class CocinaService {
         data.horaInicio = ahora;
       } else if (nuevoEstado === 'LISTO' && detalle.estado === 'PREPARANDO') {
         data.horaListo = ahora;
-        if (detalle.horaInicio) {
-          data.tiempoPreparacion = Math.floor((ahora.getTime() - detalle.horaInicio.getTime()) / 1000);
+        if ((detalle as any).horaInicio) {
+          data.tiempoPreparacion = Math.floor((ahora.getTime() - (detalle as any).horaInicio.getTime()) / 1000);
         }
       }
 
@@ -57,12 +57,12 @@ export class CocinaService {
     return this.prisma.withTenant(async (tx, tenantId) => {
       // Marca todos los pendientes/preparando de esta ronda como LISTO
       const detalles = await tx.detalleOrden.findMany({
-        where: { ordenId, ronda, estado: { in: ['PENDIENTE', 'PREPARANDO'] } }
+        where: { ordenId: BigInt(ordenId), ronda, estado: { in: ['PENDIENTE', 'PREPARANDO'] } } as any
       });
 
       const ahora = new Date();
       await tx.detalleOrden.updateMany({
-        where: { ordenId, ronda, estado: { in: ['PENDIENTE', 'PREPARANDO'] } },
+        where: { ordenId: BigInt(ordenId), ronda, estado: { in: ['PENDIENTE', 'PREPARANDO'] } } as any,
         data: { estado: 'LISTO', horaListo: ahora }
       });
       

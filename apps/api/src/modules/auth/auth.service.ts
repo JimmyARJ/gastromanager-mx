@@ -40,7 +40,7 @@ export class AuthService {
       })
     );
 
-    return { accessToken, refreshToken };
+    return { token: accessToken, refreshToken };
   }
 
   async register(dto: RegisterTenantDto) {
@@ -147,23 +147,23 @@ export class AuthService {
       
       if (!record) throw new UnauthorizedException('Token no encontrado');
 
-      if (!!record.revokedAt) {
+      if (record.revocado) {
         // ROTATION BREACH DETECTED: Revoke all tokens in family
         await tx.refreshToken.updateMany({
-          where: { family: record.family },
-          data: { revokedAt: new Date() }
+          where: { familia: record.familia },
+          data: { revocado: true }
         });
-        this.audit.record(decoded.sub, 'BRECHA_DETECTADA', 'refresh_tokens', record.family, null, { razon: 'Reuso de refresh token' });
+        this.audit.record(decoded.sub, 'BRECHA_DETECTADA', 'refresh_tokens', record.familia, null, { razon: 'Reuso de refresh token' });
         throw new UnauthorizedException('Brecha de sesión. Todos los dispositivos cerrados.');
       }
 
       // Mark old as revoked
-      await tx.refreshToken.update({ where: { id: record.id }, data: { revokedAt: new Date() } });
+      await tx.refreshToken.update({ where: { id: record.id }, data: { revocado: true } });
 
       const user = await tx.personal.findUnique({ where: { id: decoded.sub } });
       if (!user || !user.activo) throw new UnauthorizedException('Usuario inactivo');
 
-      const tokens = await this.generateTokens({ sub: user.id, tenantId: user.tenantId, rolId: user.rolId, tokenVersion: user.tokenVersion }, record.family);
+      const tokens = await this.generateTokens({ sub: user.id, tenantId: user.tenantId, rolId: user.rolId, tokenVersion: user.tokenVersion }, record.familia);
       return { tokens };
     });
   }
@@ -175,8 +175,8 @@ export class AuthService {
       const decoded: any = jwt.verify(oldRefreshToken, secret!);
       await this.prisma.runAsTenant(decoded.tenantId, async (tx) => {
         await tx.refreshToken.updateMany({
-          where: { family: decoded.family },
-          data: { revokedAt: new Date() }
+          where: { familia: decoded.familia },
+          data: { revocado: true }
         });
       });
     } catch {

@@ -94,8 +94,7 @@ export class ConfiguracionService {
       const turno = await tx.turno.findUnique({ where: { id: turnoId } });
       if (!turno || turno.status !== 'abierto') throw new ConflictException('El turno no está abierto');
 
-      const openOrders = await tx.orden.count({
-        where: { turnoId, status: { notIn: ['cerrada', 'cancelada'] } }
+      const openOrders = await tx.orden.count({ where: { turnoId, estatus: { notIn: ['cerrada', 'cancelada'] } }
       });
 
       if (openOrders > 0) {

@@ -1,9 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
-import { PrismaService }
-import * as bcrypt from 'bcrypt';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { RealtimeService } from '../realtime/realtime.service';
-import { ForbiddenException } from '@nestjs/common'; from '../../prisma/prisma.service';
+import * as bcrypt from 'bcrypt';
 import { CreateOrdenDto, CreatePagoDto } from './dto';
 import { calcularOrden } from './domain/pricing';
 import { Prisma } from '@prisma/client';
@@ -39,7 +38,7 @@ export class OperacionesService {
 
       // 2. Traer configuraciÃƒÂ³n de impuestos del restaurante
       const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
-      const ivaTasa = tenant?.ivaTasa || new Decimal(0.16);
+      const ivaTasa = (tenant as any)?.ivaTasa || new Decimal(0.16);
 
       // 3. GeneraciÃƒÂ³n AtÃƒÂ³mica de Folio (Evita colisiones en concurrencia masiva)
       let ultimo = 1;
@@ -129,7 +128,7 @@ export class OperacionesService {
       if (orden.estatus !== 'abierta') throw new BadRequestException('ORDEN_CERRADA');
 
       const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
-      const ivaTasa = tenant?.ivaTasa || new Decimal(0.16);
+      const ivaTasa = (tenant as any)?.ivaTasa || new Decimal(0.16);
 
       const productoIds = detalles.map(d => d.productoId);
       const productos = await tx.producto.findMany({ where: { id: { in: productoIds }, disponible: true } });
@@ -182,7 +181,7 @@ export class OperacionesService {
     return this.prisma.withTenant(async (tx, tenantId) => {
       // 1. Idempotencia: Si llega un pago con una clave que ya procesamos, retornamos el pago previo
       if (dto.idempotencyKey) {
-        const pagoExistente = await tx.pago.findUnique({ where: { idempotencyKey: dto.idempotencyKey } });
+        const pagoExistente = await tx.pago.findUnique({ where: { idempotencyKey: dto.idempotencyKey } as any });
         if (pagoExistente) return pagoExistente;
       }
 
@@ -193,16 +192,14 @@ export class OperacionesService {
       if (ordenRows.length === 0) throw new NotFoundException('Orden no encontrada');
       if (ordenRows[0].estatus === 'cerrada') throw new BadRequestException('No se pueden registrar pagos en una orden cerrada');
 
-      const pago = await tx.pago.create({
-        data: {
+      const pago = await tx.pago.create({ data: {
           tenantId, 
           ordenId: BigInt(dto.ordenId), 
           monto: dto.monto,
           metodoPago: dto.metodoPago, 
           referencia: dto.referencia || null,
           idempotencyKey: dto.idempotencyKey || null
-        }
-      });
+        } as any });
 
       if (dto.propinaMonto && dto.propinaMonto > 0) {
         const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
@@ -228,7 +225,7 @@ export class OperacionesService {
         where: { id },
         include: { detalles: true }
       });
-      if (!orden || orden.status === 'cerrada' || orden.status === 'cancelada') {
+      if (!orden || orden.estatus === 'cerrada' || orden.estatus === 'cancelada') {
         throw new ConflictException('Orden inválida para enviar a cocina');
       }
 
@@ -238,13 +235,13 @@ export class OperacionesService {
 
       // Calcular ronda max
       const enviados = orden.detalles.filter(d => !!d.horaEnviado);
-      const maxRonda = enviados.length > 0 ? Math.max(...enviados.map(d => d.ronda)) : 0;
+      const maxRonda = enviados.length > 0 ? Math.max(...enviados.map(d => (d as any).ronda)) : 0;
       const nuevaRonda = maxRonda + 1;
 
       // Actualizar a enviados
       const result = await tx.detalleOrden.updateMany({
         where: { ordenId: id, horaEnviado: null },
-        data: { horaEnviado: new Date(), ronda: nuevaRonda, estado: 'PENDIENTE' }
+        data: { horaEnviado: new Date(), ronda: nuevaRonda, estado: 'PENDIENTE' } as any
       });
 
       this.realtime.emit(tenantId, 'NUEVA_COMANDA', { ordenId: id.toString(), ronda: nuevaRonda });
@@ -280,7 +277,7 @@ export class OperacionesService {
     return this.prisma.withTenant(async (tx) => {
       const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
       const orden = await tx.orden.findUnique({ where: { id } });
-      if (!orden || orden.status === 'cerrada' || orden.status === 'cancelada') {
+      if (!orden || orden.estatus === 'cerrada' || orden.estatus === 'cancelada') {
         throw new ConflictException('Orden no válida para cancelar');
       }
 
@@ -288,7 +285,7 @@ export class OperacionesService {
       
       const res = await tx.orden.update({
         where: { id },
-        data: { status: 'cancelada' }
+        data: { estatus: 'cancelada' }
       });
       
       if (orden.mesaId) {
@@ -304,7 +301,7 @@ export class OperacionesService {
     return this.prisma.withTenant(async (tx, tenantId) => {
       const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
       const orden = await tx.orden.findUnique({ where: { id } });
-      if (!orden || orden.status === 'cerrada' || orden.status === 'cancelada') {
+      if (!orden || orden.estatus === 'cerrada' || orden.estatus === 'cancelada') {
         throw new ConflictException('Orden no válida para descuento');
       }
 

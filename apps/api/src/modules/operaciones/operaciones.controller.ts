@@ -1,3 +1,5 @@
+import { CancelarOrdenDto, AplicarDescuentoDto } from './dto';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { Controller, Get, Post, Patch, Param, Body, UseGuards, Req, ParseIntPipe } from '@nestjs/common';
 import { OperacionesService } from './operaciones.service';
 import { CreateOrdenDto, CreatePagoDto, UpdateMesaDto } from './dto';
