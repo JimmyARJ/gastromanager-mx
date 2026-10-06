@@ -39,7 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isLoading: true,
   });
 
-  // Recuperar sesiÃ³n al cargar
+  // Recuperar sesiÃƒÂ³n al cargar
   useEffect(() => {
     const saved = localStorage.getItem('gm_session');
     if (saved) {
@@ -67,7 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [saveSession]);
 
   const loginPin = useCallback(async (slug: string, pin: string) => {
-    const res = await api.auth.loginPin({ slug, pin });
+    const res = await api.auth.loginPin({ slug, username, pin });
     saveSession(res.token, res.user, res.tenant);
   }, [saveSession]);
 

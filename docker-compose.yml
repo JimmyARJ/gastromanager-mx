@@ -1,0 +1,49 @@
+﻿version: '3.8'
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: huevos1
+      POSTGRES_DB: gastromanager
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      target: runner-api
+    environment:
+      - DATABASE_URL=postgresql://postgres:huevos1@db:5432/gastromanager?schema=public
+      - JWT_SECRET=sprint0_ultra_secure_secret_key_minimum_64_characters_long_for_production
+      - CORS_ORIGINS=http://localhost:3000
+      - NODE_ENV=development
+    ports:
+      - "3001:3001"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "npx prisma migrate deploy && node dist/main.js"
+
+  web:
+    build:
+      context: .
+      target: runner-web
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:3001/api/v1
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
