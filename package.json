@@ -2,7 +2,7 @@
     "name":  "gastromanager-mx",
     "version":  "0.1.0",
     "private":  true,
-    "description":  "SaaS B2B para gestiÃ³n de restaurantes â€” Mercado mexicano",
+    "description":  "SaaS B2B para gestiÃƒÂ³n de restaurantes Ã¢â‚¬â€ Mercado mexicano",
     "scripts":  {
                     "dev":  "turbo run dev",
                     "build":  "turbo run build",

@@ -1,74 +1,64 @@
-// ─────────────────────────────────────────────────
-// auth.guard.ts — Protección de rutas
-// ─────────────────────────────────────────────────
-// ¿QUÉ ES UN GUARD?
-// Un Guard es un "guardia de seguridad" que se para en la puerta
-// de una ruta y decide si el request puede pasar o no.
-//
-// Si devuelve true → el request pasa al Controller.
-// Si devuelve false o lanza excepción → el request es rechazado (401/403).
-//
-// ¿CÓMO SE USA?
-// Opción 1 — En una ruta específica:
-//   @UseGuards(AuthGuard)
-//   @Get('me')
-//   async me() { ... }
-//
-// Opción 2 — En todo un Controller:
-//   @UseGuards(AuthGuard)
-//   @Controller('ordenes')
-//   export class OrdenesController { ... }
-//
-// ¿CÓMO FUNCIONA EL FLUJO?
-//   1. El frontend envía: Authorization: Bearer eyJhbGci...
-//   2. El Guard extrae el token del header
-//   3. jwt.verify decodifica el token y verifica la firma
-//   4. Si es válido, mete el payload en request.user
-//   5. Si no, lanza UnauthorizedException (HTTP 401)
-
-import {
-  Injectable,
-  CanActivate,
-  ExecutionContext,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { AuthService } from './auth.service';
 import { ClsService } from 'nestjs-cls';
+import { PrismaService } from '../../prisma/prisma.service';
+import { IS_PUBLIC_KEY } from '../../common/decorators/public.decorator';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
+  private usersCache = new Map<number, { data: any; expires: number }>();
+
   constructor(
-    private readonly authService: AuthService,
-    private readonly cls: ClsService,
+    private authService: AuthService,
+    private cls: ClsService,
+    private prisma: PrismaService,
+    private reflector: Reflector
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    // ExecutionContext da acceso al request HTTP subyacente
-    const request = context.switchToHttp().getRequest();
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isPublic) return true;
 
-    // Extraer el token del header "Authorization: Bearer <token>"
+    const request = context.switchToHttp().getRequest();
     const authHeader = request.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw new UnauthorizedException(
-        'Token de autenticación requerido. Envía el header: Authorization: Bearer <token>',
-      );
+      throw new UnauthorizedException('Token de autenticación requerido');
     }
 
-    // "Bearer eyJhbGci..." → "eyJhbGci..."
     const token = authHeader.split(' ')[1];
+    let payload;
+    try {
+      payload = this.authService.verifyToken(token);
+    } catch(e) {
+      throw new UnauthorizedException('Token inválido o expirado');
+    }
 
-    // Verificar y decodificar el token
-    const payload = this.authService.verifyToken(token);
+    const userId = payload.sub;
+    const now = Date.now();
+    let user = this.usersCache.get(userId);
 
-    // Inyectar los datos del usuario en el request
-    // para que el Controller pueda accederlos con @Req()
+    if (!user || user.expires < now) {
+      const dbUser = await this.prisma.personal.findUnique({ where: { id: userId } });
+      if (!dbUser) throw new UnauthorizedException('Usuario no existe');
+      
+      user = { data: dbUser, expires: now + 30000 }; // 30s cache
+      this.usersCache.set(userId, user);
+    }
+
+    if (!user.data.activo) throw new UnauthorizedException('Usuario inactivo');
+    if (user.data.tokenVersion !== payload.tokenVersion) {
+      throw new UnauthorizedException('Token revocado');
+    }
+
     request.user = payload;
-
-    // IMPORTANTE: También actualizar el contexto CLS con el tenantId.
-    // Esto es lo que permite que PrismaService.withTenant() funcione
-    // en todos los servicios downstream.
+    
+    // Configuración Segura CLS
     this.cls.set('TENANT_ID', payload.tenantId);
 
-    return true; // ✅ El request puede pasar
+    return true;
   }
 }

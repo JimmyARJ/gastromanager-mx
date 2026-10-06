@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useAuth } from '@/lib/auth-context';
 import { useRouter } from 'next/navigation';
@@ -7,13 +7,13 @@ import { ChefHat, Lock, User, Store, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function LoginPage() {
-  const { token, isLoading, login } = useAuth();
+  const { token, isLoading, loginPin } = useAuth();
   const router = useRouter();
 
   const [slug, setSlug] = useState('tacos-el-patron');
   const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPass, setShowPass] = useState(false);
+  const [pin, setPin] = useState('');
+  const [showPin, setShowPin] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -27,8 +27,7 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      await login(slug, username, password);
-      // El Toaster elegante que instalamos en el Paso 1
+      await loginPin(slug, username, pin);
       toast.success('Sesión iniciada correctamente');
       router.push('/dashboard');
     } catch (err: any) {
@@ -40,130 +39,93 @@ export default function LoginPage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-8">
-      {/* 
-        El contenedor principal. En pantallas grandes tiene un ancho fijo, 
-        está perfectamente centrado, sin bordes toscos. 
-      */}
-      <div className="w-full max-w-[380px] animate-in fade-in zoom-in-95 duration-500">
-        
-        {/* Branding Area */}
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-glass-sm ring-1 ring-white/10">
-            <ChefHat size={28} className="text-black" strokeWidth={1.5} />
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+      <div className="max-w-md w-full bg-white rounded-2xl shadow-xl overflow-hidden ring-1 ring-slate-100">
+        <div className="p-8 bg-slate-900 text-center">
+          <div className="mx-auto w-16 h-16 bg-blue-500 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/30 mb-6">
+            <ChefHat className="h-8 w-8 text-white" />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            GastroManager
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Acceso al espacio de trabajo
-          </p>
+          <h2 className="text-2xl font-bold text-white mb-2">GastroManager MX</h2>
+          <p className="text-slate-400 text-sm">Panel de Control & Punto de Venta</p>
         </div>
 
-        {/* 
-          Formulario con Glassmorphism.
-          Nota el uso de .glass-panel definido en globals.css 
-        */}
-        <form onSubmit={handleSubmit} className="glass-panel rounded-2xl p-6 shadow-glass sm:p-8">
-          <div className="space-y-4">
-            
-            {/* Input: Restaurante */}
+        <div className="p-8">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">
-                Espacio de trabajo (Slug)
-              </label>
+              <label className="text-sm font-medium text-slate-700">Restaurante (Slug)</label>
               <div className="relative">
-                <Store className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} />
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <Store className="h-5 w-5 text-slate-400" />
+                </div>
                 <input
                   type="text"
-                  placeholder="ej. tacos-el-patron"
+                  required
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-black/40 py-2.5 pl-9 pr-4 text-sm text-foreground placeholder:text-muted-foreground/50 focus:border-white/20 focus:outline-none focus:ring-1 focus:ring-white/20 transition-all"
-                  required
+                  className="block w-full pl-10 pr-3 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-shadow bg-slate-50 text-slate-900"
+                  placeholder="tacos-el-patron"
                 />
               </div>
             </div>
 
-            {/* Input: Usuario */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">
-                Usuario
-              </label>
+              <label className="text-sm font-medium text-slate-700">Usuario</label>
               <div className="relative">
-                <User className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} />
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <User className="h-5 w-5 text-slate-400" />
+                </div>
                 <input
                   type="text"
-                  placeholder="Tu nombre de usuario"
+                  required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  autoComplete="username"
-                  className="w-full rounded-xl border border-white/10 bg-black/40 py-2.5 pl-9 pr-4 text-sm text-foreground placeholder:text-muted-foreground/50 focus:border-white/20 focus:outline-none focus:ring-1 focus:ring-white/20 transition-all"
-                  required
+                  className="block w-full pl-10 pr-3 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-shadow bg-slate-50 text-slate-900"
+                  placeholder="Ej. mesero1"
                 />
               </div>
             </div>
 
-            {/* Input: Contraseña */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-muted-foreground">
-                  Contraseña
-                </label>
-              </div>
+              <label className="text-sm font-medium text-slate-700">PIN de Acceso</label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} />
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <Lock className="h-5 w-5 text-slate-400" />
+                </div>
                 <input
-                  type={showPass ? 'text' : 'password'}
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  className="w-full rounded-xl border border-white/10 bg-black/40 py-2.5 pl-9 pr-10 text-sm text-foreground placeholder:text-muted-foreground/50 focus:border-white/20 focus:outline-none focus:ring-1 focus:ring-white/20 transition-all font-mono"
+                  type={showPin ? 'text' : 'password'}
                   required
+                  maxLength={8}
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                  className="block w-full pl-10 pr-10 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-shadow bg-slate-50 text-slate-900"
+                  placeholder="••••"
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPass(!showPass)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  onClick={() => setShowPin(!showPin)}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
                 >
-                  {showPass ? <EyeOff size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
+                  {showPin ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
               </div>
             </div>
 
-            {/* 
-              Botón de Acción Premium.
-              Usa .touch-action para la sensación táctil y cambio de colores alto contraste. 
-            */}
             <button
               type="submit"
               disabled={loading}
-              className="touch-action mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-sm font-medium text-black hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-sm text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors mt-2"
             >
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
-                  <span>Autenticando...</span>
-                </>
-              ) : (
-                'Iniciar Sesión'
-              )}
+              {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Acceder al Sistema'}
             </button>
-          </div>
-        </form>
-
-        {/* Footer info */}
-        <p className="mt-8 text-center text-xs text-muted-foreground">
-          GastroManager MX &copy; {new Date().getFullYear()}
-        </p>
+          </form>
+        </div>
       </div>
     </div>
   );

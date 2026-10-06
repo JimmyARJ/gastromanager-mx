@@ -1,23 +1,3 @@
-// ─────────────────────────────────────────────────
-// app.module.ts — Módulo raíz de la aplicación
-// ─────────────────────────────────────────────────
-// ¿QUÉ ES UN MÓDULO EN NESTJS?
-// Un módulo es un contenedor que agrupa código relacionado.
-// Piensa en tu restaurante: tienes la "estación de tacos",
-// la "estación de bebidas", la "caja". Cada una tiene sus
-// propias herramientas y personal, pero todas trabajan juntas.
-//
-// AppModule es la "gerencia general" — importa todos los demás módulos.
-//
-// ¿QUÉ ES EL DECORADOR @Module?
-// Un decorador es una función especial de TypeScript que se pone
-// encima de una clase con @. Le dice a NestJS: "esta clase es un módulo,
-// y estos son sus imports, controllers y providers".
-//
-// imports:     Otros módulos que este módulo necesita
-// controllers: Clases que manejan las rutas HTTP (GET /productos, POST /ordenes)
-// providers:   Clases que contienen la lógica de negocio (servicios)
-
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ClsModule } from 'nestjs-cls';
@@ -26,6 +6,10 @@ import { AuthModule } from './modules/auth/auth.module';
 import { CatalogoModule } from './modules/catalogo/catalogo.module';
 import { OperacionesModule } from './modules/operaciones/operaciones.module';
 import { ConfiguracionModule } from './modules/configuracion/configuracion.module';
+import { AuditModule } from './modules/audit/audit.module';
+import { APP_GUARD } from '@nestjs/core';
+import { AuthGuard } from './modules/auth/auth.guard';
+import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
 
 @Module({
   imports: [
@@ -33,27 +17,20 @@ import { ConfiguracionModule } from './modules/configuracion/configuracion.modul
       isGlobal: true,
       envFilePath: '../../.env',
     }),
-
     ClsModule.forRoot({
       global: true,
-      middleware: {
-        mount: true,
-        setup: (cls, req) => {
-          const tenantId = req.headers['x-tenant-id'] as string;
-          if (tenantId) {
-            cls.set('TENANT_ID', tenantId);
-          }
-        },
-      },
+      middleware: { mount: true }, // Se eliminó la inyección insegura por header
     }),
-
     PrismaModule,
     AuthModule,
     CatalogoModule,
     OperacionesModule,
     ConfiguracionModule,
+    AuditModule,
   ],
-  controllers: [],
-  providers: [],
+  providers: [
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard }
+  ],
 })
 export class AppModule {}

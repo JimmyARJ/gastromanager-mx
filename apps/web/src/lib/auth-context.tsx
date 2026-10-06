@@ -25,7 +25,7 @@ interface AuthState {
 
 interface AuthContextType extends AuthState {
   login: (slug: string, username: string, password: string) => Promise<void>;
-  loginPin: (slug: string, pin: string) => Promise<void>;
+  loginPin: (slug: string, username: string, pin: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -39,7 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isLoading: true,
   });
 
-  // Recuperar sesión al cargar
+  // Recuperar sesiÃ³n al cargar
   useEffect(() => {
     const saved = localStorage.getItem('gm_session');
     if (saved) {

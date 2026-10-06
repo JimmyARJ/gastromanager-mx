@@ -22,10 +22,12 @@
         "class-transformer": "^0.5.0",
         "class-validator": "^0.14.0",
         "decimal.js": "^10.6.0",
+        "helmet": "^8.3.0",
         "jsonwebtoken": "^9.0.0",
         "nestjs-cls": "^5.0.0",
         "reflect-metadata": "^0.2.0",
-        "rxjs": "^7.8.0"
+        "rxjs": "^7.8.0",
+        "zod": "^4.6.5"
     },
     "devDependencies": {
         "@nestjs/cli": "^11.0.0",

@@ -1,0 +1,3 @@
+ALTER TABLE "personal" ADD COLUMN "token_version" INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE "personal" ADD COLUMN "intentos_fallidos" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "personal" ADD COLUMN "bloqueado_hasta" TIMESTAMP WITH TIME ZONE;

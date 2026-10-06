@@ -1,88 +1,52 @@
-import {
-  Injectable,
-  UnauthorizedException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, UnauthorizedException, ConflictException, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import * as jwt from 'jsonwebtoken';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RegisterTenantDto, LoginDto, PinLoginDto } from './dto';
 import { randomUUID } from 'crypto';
-
-interface AuthPayload {
-  sub: number;        
-  tenantId: string;   
-  rol: string;        
-  username: string;
-}
+import { ROLES_DEFAULT } from '../../common/auth/permissions';
 
 @Injectable()
 export class AuthService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
-  ) {}
+  constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {}
+
+  generateToken(payload: any): string {
+    const secret = this.config.get<string>('JWT_SECRET');
+    return jwt.sign(payload, secret!, { expiresIn: '12h' });
+  }
+
+  verifyToken(token: string): any {
+    const secret = this.config.get<string>('JWT_SECRET');
+    return jwt.verify(token, secret!);
+  }
 
   async register(dto: RegisterTenantDto) {
-    // 1. Validar slug de forma atómica y segura mediante la función RLS-bypass
-    const checkSlug: any[] = await this.prisma.$queryRaw`
-      SELECT id FROM app_find_tenant_by_slug(${dto.slug})
-    `;
-
-    if (checkSlug.length > 0) {
-      throw new ConflictException(`El slug "${dto.slug}" ya está en uso. Elige otro.`);
-    }
+    const checkSlug: any[] = await this.prisma.$queryRaw`SELECT id FROM app_find_tenant_by_slug(${dto.slug})`;
+    if (checkSlug.length > 0) throw new ConflictException(`El slug "${dto.slug}" ya estÃ¡ en uso. Elige otro.`);
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
-    const tenantId = randomUUID(); // Generación del ID en la aplicación para abrir el contexto
+    const tenantId = randomUUID();
 
-    // Transacción: todo o nada con contexto RLS pre-iniciado
     const result = await this.prisma.runAsTenant(tenantId, async (tx) => {
-      // 1. Crear el tenant 
       const tenant = await tx.tenant.create({
         data: {
-          id: tenantId,
-          nombre: dto.nombreRestaurante,
-          slug: dto.slug,
-          plan: 'trial',
-          trialEndsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), 
+          id: tenantId, nombre: dto.nombreRestaurante, slug: dto.slug,
+          plan: 'trial', trialEndsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), 
         },
       });
 
-      // 2. Crear roles predeterminados
-      const rolesData = [
-        { nombre: 'admin', permisos: ['*'], esSistema: true },
-        { nombre: 'gerente', permisos: ['ordenes:*', 'reportes:*', 'personal:*', 'descuentos:autorizar'], esSistema: true },
-        { nombre: 'mesero', permisos: ['ordenes:crear', 'ordenes:ver', 'mesas:ver'], esSistema: true },
-        { nombre: 'cocinero', permisos: ['ordenes:ver', 'cocina:*'], esSistema: true },
-        { nombre: 'bartender', permisos: ['ordenes:ver', 'barra:*'], esSistema: true },
-        { nombre: 'cajero', permisos: ['pagos:*', 'turnos:*', 'ordenes:ver'], esSistema: true },
-      ];
+      const rolesData = Object.entries(ROLES_DEFAULT).map(([nombre, permisos]) => ({
+        tenantId: tenant.id, nombre, permisos: permisos as string[], esSistema: true
+      }));
 
-      await tx.role.createMany({
-        data: rolesData.map((r) => ({
-          tenantId: tenant.id,
-          nombre: r.nombre,
-          permisos: r.permisos,
-          esSistema: r.esSistema,
-        })),
-      });
+      await tx.role.createMany({ data: rolesData });
+      const adminRole = await tx.role.findFirst({ where: { tenantId: tenant.id, nombre: 'admin' } });
 
-      const adminRole = await tx.role.findFirst({
-        where: { tenantId: tenant.id, nombre: 'admin' },
-      });
-
-      // 3. Crear el primer usuario admin
       const admin = await tx.personal.create({
         data: {
-          tenantId: tenant.id,
-          nombreCompleto: dto.nombreCompleto,
-          username: dto.username,
-          passwordHash,
-          rolId: adminRole!.id,
-          activo: true,
+          tenantId: tenant.id, nombreCompleto: dto.nombreCompleto,
+          username: dto.username, passwordHash, rolId: adminRole!.id, activo: true,
         },
       });
 
@@ -90,136 +54,61 @@ export class AuthService {
     });
 
     const token = this.generateToken({
-      sub: result.admin.id,
-      tenantId: result.tenant.id,
-      rol: 'admin',
-      username: result.admin.username,
+      sub: result.admin.id, tenantId: result.tenant.id, rolId: result.admin.rolId, tokenVersion: 1
     });
 
-    return {
-      token,
-      tenant: {
-        id: result.tenant.id,
-        nombre: result.tenant.nombre,
-        slug: result.tenant.slug,
-        plan: result.tenant.plan,
-      },
-      user: {
-        id: result.admin.id,
-        nombreCompleto: result.admin.nombreCompleto,
-        username: result.admin.username,
-        rol: 'admin',
-      },
-    };
+    return { token, tenant: result.tenant, user: { id: result.admin.id, username: result.admin.username } };
   }
 
   async login(dto: LoginDto) {
-    const tenants: any[] = await this.prisma.$queryRaw`
-      SELECT id, nombre, slug, activo FROM app_find_tenant_by_slug(${dto.slug})
-    `;
-
-    if (tenants.length === 0 || !tenants[0].activo) {
-      throw new NotFoundException('Restaurante no encontrado o inactivo');
-    }
+    const tenants: any[] = await this.prisma.$queryRaw`SELECT id, activo FROM app_find_tenant_by_slug(${dto.slug})`;
+    if (tenants.length === 0 || !tenants[0].activo) throw new UnauthorizedException('Credenciales incorrectas');
     
-    const tenant = tenants[0];
+    const tenantId = tenants[0].id;
+    return this.prisma.runAsTenant(tenantId, async (tx) => {
+      const user = await tx.personal.findUnique({ where: { tenantId_username: { tenantId, username: dto.username } }, include: { rol: true } });
+      if (!user || !user.activo || user.deletedAt) throw new UnauthorizedException('Credenciales incorrectas');
 
-    const user = await this.prisma.runAsTenant(tenant.id, (tx) => 
-      tx.personal.findUnique({
-        where: {
-          tenantId_username: {
-            tenantId: tenant.id,
-            username: dto.username,
-          },
-        },
-        include: { rol: true }, 
-      })
-    );
+      const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
+      if (!passwordValid) throw new UnauthorizedException('Credenciales incorrectas');
 
-    if (!user || !user.activo || user.deletedAt) {
-      throw new UnauthorizedException('Credenciales incorrectas');
-    }
-
-    const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
-
-    if (!passwordValid) {
-      throw new UnauthorizedException('Credenciales incorrectas');
-    }
-
-    const token = this.generateToken({
-      sub: user.id,
-      tenantId: tenant.id,
-      rol: user.rol.nombre,
-      username: user.username,
+      const token = this.generateToken({
+        sub: user.id, tenantId, rolId: user.rolId, tokenVersion: user.tokenVersion
+      });
+      return { token, user: { id: user.id, username: user.username, rol: user.rol.nombre } };
     });
-
-    return {
-      token,
-      tenant: { id: tenant.id, nombre: tenant.nombre, slug: tenant.slug },
-      user: { id: user.id, nombreCompleto: user.nombreCompleto, username: user.username, rol: user.rol.nombre },
-    };
   }
 
   async loginWithPin(dto: PinLoginDto) {
-    const tenants: any[] = await this.prisma.$queryRaw`
-      SELECT id, nombre, slug, activo FROM app_find_tenant_by_slug(${dto.slug})
-    `;
+    const tenants: any[] = await this.prisma.$queryRaw`SELECT id, activo FROM app_find_tenant_by_slug(${dto.slug})`;
+    if (tenants.length === 0 || !tenants[0].activo) throw new UnauthorizedException('Credenciales invÃ¡lidas');
+    const tenantId = tenants[0].id;
 
-    if (tenants.length === 0 || !tenants[0].activo) {
-      throw new NotFoundException('Restaurante no encontrado o inactivo');
-    }
-    
-    const tenant = tenants[0];
+    return this.prisma.runAsTenant(tenantId, async (tx) => {
+      const user = await tx.personal.findUnique({ where: { tenantId_username: { tenantId, username: dto.username } } });
+      const fakeHash = '$2b$12$abcdefghijklmnopqrstuvwx';
+      const isValid = await bcrypt.compare(dto.pin, user?.passwordHash || fakeHash);
 
-    const users = await this.prisma.runAsTenant(tenant.id, (tx) => 
-      tx.personal.findMany({
-        where: {
-          tenantId: tenant.id,
-          activo: true,
-          deletedAt: null,
-          pinAcceso: { not: null }, 
-        },
-        include: { rol: true },
-      })
-    );
-
-    for (const user of users) {
-      if (!user.pinAcceso) continue;
-
-      const pinValid = await bcrypt.compare(dto.pin, user.pinAcceso);
-      if (pinValid) {
-        const token = this.generateToken({
-          sub: user.id,
-          tenantId: tenant.id,
-          rol: user.rol.nombre,
-          username: user.username,
-        });
-
-        return {
-          token,
-          tenant: { id: tenant.id, nombre: tenant.nombre, slug: tenant.slug },
-          user: { id: user.id, nombreCompleto: user.nombreCompleto, username: user.username, rol: user.rol.nombre },
-        };
+      if (!user || !user.activo || (user.bloqueadoHasta && user.bloqueadoHasta > new Date())) {
+        throw new UnauthorizedException('Credenciales invÃ¡lidas');
       }
-    }
 
-    throw new UnauthorizedException('PIN incorrecto');
-  }
+      if (!isValid) {
+        const fallos = user.intentosFallidos + 1;
+        const updates: any = { intentosFallidos: fallos };
+        if (fallos >= 5) updates.bloqueadoHasta = new Date(Date.now() + 15 * 60000);
+        await tx.personal.update({ where: { id: user.id }, data: updates });
+        throw new UnauthorizedException('Credenciales invÃ¡lidas');
+      }
 
-  verifyToken(token: string): AuthPayload {
-    try {
-      return jwt.verify(
-        token,
-        this.config.get<string>('JWT_SECRET')!,
-      ) as unknown as AuthPayload;
-    } catch {
-      throw new UnauthorizedException('Token inválido o expirado');
-    }
-  }
+      if (user.intentosFallidos > 0 || user.bloqueadoHasta) {
+        await tx.personal.update({ where: { id: user.id }, data: { intentosFallidos: 0, bloqueadoHasta: null } });
+      }
 
-  private generateToken(payload: AuthPayload): string {
-    const secret = this.config.get<string>('JWT_SECRET')!;
-    const expiresIn = this.config.get<string>('JWT_EXPIRES_IN') || '24h';
-    return jwt.sign(payload as object, secret, { expiresIn } as jwt.SignOptions);
+      const token = this.generateToken({
+        sub: user.id, tenantId, rolId: user.rolId, tokenVersion: user.tokenVersion || 1
+      });
+      return { token, user: { id: user.id, username: user.username } };
+    });
   }
 }
