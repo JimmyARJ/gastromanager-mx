@@ -56,4 +56,14 @@ export class OperacionesController {
   enviarCocina(@Param('id') id: string) {
     return this.operacionesService.enviarCocina(id as any);
   }
+
+  @Post('ordenes/:id/cancelar')
+  cancelarOrden(@Param('id') id: string, @Body() dto: CancelarOrdenDto, @Req() req: any) {
+    return this.operacionesService.cancelarOrden(id as any, dto, req.user.sub);
+  }
+
+  @Post('ordenes/:id/descuento')
+  aplicarDescuento(@Param('id') id: string, @Body() dto: AplicarDescuentoDto, @Req() req: any) {
+    return this.operacionesService.aplicarDescuento(id as any, dto, req.user.sub);
+  }
 }

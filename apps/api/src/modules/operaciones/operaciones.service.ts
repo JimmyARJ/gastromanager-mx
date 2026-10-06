@@ -1,5 +1,8 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service';
+import { PrismaService }
+import * as bcrypt from 'bcrypt';
+import { AuditService } from '../audit/audit.service';
+import { ForbiddenException } from '@nestjs/common'; from '../../prisma/prisma.service';
 import { CreateOrdenDto, CreatePagoDto } from './dto';
 import { calcularOrden } from './domain/pricing';
 import { Prisma } from '@prisma/client';
@@ -7,7 +10,7 @@ const Decimal = Prisma.Decimal;
 
 @Injectable()
 export class OperacionesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
   async findAllMesas() {
     return this.prisma.withTenant(async (tx) => {
@@ -244,6 +247,80 @@ export class OperacionesService {
       });
 
       return { message: 'Orden enviada a cocina', itemsEnviados: result.count, ronda: nuevaRonda };
+    });
+  }
+
+  private async validarAutorizacion(tx: any, userId: number, pin: string | undefined, permisoRequerido: string): Promise<number> {
+    const user = await tx.personal.findUnique({ where: { id: userId }, include: { rol: true } });
+    if (!user) throw new ForbiddenException('Usuario no encontrado');
+    
+    const tienePermiso = user.rol.permisos.includes('*') || user.rol.permisos.includes(permisoRequerido) || user.rol.permisos.includes(permisoRequerido.split(':')[0] + ':*');
+    if (tienePermiso) return user.id;
+
+    if (!pin) throw new ForbiddenException('Se requiere PIN de supervisor');
+    
+    const supervisores = await tx.personal.findMany({
+      where: { activo: true, pinAcceso: { not: null } },
+      include: { rol: true }
+    });
+
+    for (const sup of supervisores) {
+      const supTienePermiso = sup.rol.permisos.includes('*') || sup.rol.permisos.includes(permisoRequerido) || sup.rol.permisos.includes(permisoRequerido.split(':')[0] + ':*');
+      if (supTienePermiso) {
+        const isValid = await bcrypt.compare(pin, sup.pinAcceso);
+        if (isValid) return sup.id;
+      }
+    }
+    throw new ForbiddenException('PIN inválido o supervisor sin permisos');
+  }
+
+  async cancelarOrden(ordenId: bigint | number, dto: any, userId: number) {
+    return this.prisma.withTenant(async (tx) => {
+      const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
+      const orden = await tx.orden.findUnique({ where: { id } });
+      if (!orden || orden.status === 'cerrada' || orden.status === 'cancelada') {
+        throw new ConflictException('Orden no válida para cancelar');
+      }
+
+      const autorizadorId = await this.validarAutorizacion(tx, userId, dto.pinSupervisor, 'ordenes:cancelar');
+      
+      const res = await tx.orden.update({
+        where: { id },
+        data: { status: 'cancelada' }
+      });
+      
+      if (orden.mesaId) {
+        await tx.mesa.update({ where: { id: orden.mesaId }, data: { estado: 'disponible' } });
+      }
+
+      await this.audit.record(autorizadorId, 'CANCELAR_ORDEN', 'ordenes', id.toString(), null, { motivo: dto.motivo, solicitadoPor: userId });
+      return res;
+    });
+  }
+
+  async aplicarDescuento(ordenId: bigint | number, dto: any, userId: number) {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
+      const orden = await tx.orden.findUnique({ where: { id } });
+      if (!orden || orden.status === 'cerrada' || orden.status === 'cancelada') {
+        throw new ConflictException('Orden no válida para descuento');
+      }
+
+      const autorizadorId = await this.validarAutorizacion(tx, userId, dto.pinSupervisor, 'descuentos:autorizar');
+      
+      const res = await tx.descuento.create({
+        data: {
+          tenantId,
+          ordenId: id,
+          tipo: dto.tipo,
+          valor: dto.valor,
+          motivo: dto.motivo,
+          autorizadoPor: autorizadorId
+        }
+      });
+
+      await this.audit.record(autorizadorId, 'DESCUENTO', 'ordenes', id.toString(), null, { tipo: dto.tipo, valor: dto.valor, motivo: dto.motivo, solicitadoPor: userId });
+      return res;
     });
   }
 }
