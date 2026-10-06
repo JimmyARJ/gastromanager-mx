@@ -9,7 +9,6 @@ import { OperacionesModule } from './modules/operaciones/operaciones.module';
 import { ConfiguracionModule } from './modules/configuracion/configuracion.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { CocinaModule } from './modules/cocina/cocina.module';
-import { ConfiguracionModule } from './modules/configuracion/configuracion.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './modules/auth/auth.guard';

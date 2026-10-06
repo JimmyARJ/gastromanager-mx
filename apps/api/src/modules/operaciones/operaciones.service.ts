@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ConflictException }
 import { PrismaService }
 import * as bcrypt from 'bcrypt';
 import { AuditService } from '../audit/audit.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import { ForbiddenException } from '@nestjs/common'; from '../../prisma/prisma.service';
 import { CreateOrdenDto, CreatePagoDto } from './dto';
 import { calcularOrden } from './domain/pricing';
@@ -10,7 +11,7 @@ const Decimal = Prisma.Decimal;
 
 @Injectable()
 export class OperacionesService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly realtime: RealtimeService) {}
 
   async findAllMesas() {
     return this.prisma.withTenant(async (tx) => {
@@ -246,6 +247,7 @@ export class OperacionesService {
         data: { horaEnviado: new Date(), ronda: nuevaRonda, estado: 'PENDIENTE' }
       });
 
+      this.realtime.emit(tenantId, 'NUEVA_COMANDA', { ordenId: id.toString(), ronda: nuevaRonda });
       return { message: 'Orden enviada a cocina', itemsEnviados: result.count, ronda: nuevaRonda };
     });
   }

@@ -1,10 +1,11 @@
 ﻿import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { RealtimeService } from '../realtime/realtime.service';
 
 @Injectable()
 export class CocinaService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly realtime: RealtimeService) {}
 
   async getTicketsActivos() {
     return this.prisma.withTenant(async (tx, tenantId) => {
@@ -47,6 +48,7 @@ export class CocinaService {
 
       const res = await tx.detalleOrden.update({ where: { id }, data });
       this.audit.record(personalId, 'CAMBIO_ESTADO', 'detalle_ordenes', id.toString(), null, { de: detalle.estado, a: nuevoEstado });
+      this.realtime.emit(tenantId, 'PLATILLO_ESTADO_ACTUALIZADO', { ordenId: detalle.ordenId.toString(), detalleId: id.toString(), nuevoEstado });
       return res;
     });
   }
@@ -65,6 +67,7 @@ export class CocinaService {
       });
       
       this.audit.record(personalId, 'BUMP_RONDA', 'ordenes', ordenId, null, { ronda, cantidad: detalles.length });
+      this.realtime.emit(tenantId, 'RONDA_LISTA', { ordenId, ronda });
       return { bumped: detalles.length };
     });
   }

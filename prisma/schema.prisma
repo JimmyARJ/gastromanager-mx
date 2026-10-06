@@ -185,6 +185,8 @@ model Personal {
   movInventario         MovimientoInventario[]
   refreshTokens         RefreshToken[]
   cajaMovimientos       CajaMovimiento[]
+  intentosFallidos      Int                    @default(0) @map("intentos_fallidos")
+  bloqueadoHasta        DateTime?              @map("bloqueado_hasta") @db.Timestamptz()
 
   // Combinación única: no puede haber 2 "carlos.m" en el mismo restaurante
   @@unique([tenantId, username])
