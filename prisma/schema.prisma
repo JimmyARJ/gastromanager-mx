@@ -804,3 +804,11 @@ model CajaMovimiento {
   @@index([tenantId, turnoId])
   @@map("caja_movimientos")
 }
+
+model StripeEvent {
+  id          String   @id @db.VarChar(100)
+  tipo        String   @db.VarChar(100)
+  procesadoEn DateTime @default(now()) @map("procesado_en") @db.Timestamptz()
+
+  @@map("stripe_events")
+}

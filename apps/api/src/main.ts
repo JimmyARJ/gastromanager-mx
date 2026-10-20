@@ -4,6 +4,7 @@ import { Request, Response, NextFunction } from 'express';
 import { ClsService } from 'nestjs-cls';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
+import { validateBillingEnv } from './common/config/env.validation';
 
 declare global {
   interface BigInt {
@@ -28,7 +29,9 @@ async function bootstrap() {
     throw new Error('CRITICAL: JWT_SECRET debe tener al menos 64 caracteres en producción.');
   }
 
-  const app = await NestFactory.create(AppModule);
+  validateBillingEnv(process.env);
+
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.useGlobalPipes(
     new ValidationPipe({
