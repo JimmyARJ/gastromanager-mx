@@ -1,7 +1,7 @@
 'use client';
 
 import { useAuth } from '@/lib/auth-context';
-import { api, ReporteDiarioResponse } from '@/lib/api';
+import { api, ReporteDiarioResponse, OnboardingStatusResponse } from '@/lib/api';
 import { useEffect, useState, useCallback, ReactNode } from 'react';
 import Link from 'next/link';
 import {
@@ -12,6 +12,9 @@ import {
   LayoutGrid,
   ChevronRight,
   TrendingUp,
+  CheckCircle2,
+  Circle,
+  Sparkles,
 } from 'lucide-react';
 import { cn, formatMXN } from '@/lib/utils';
 
@@ -25,14 +28,17 @@ interface Stats {
 export default function DashboardPage() {
   const { user, tenant } = useAuth();
   const [stats, setStats] = useState<Stats | null>(null);
+  const [onboarding, setOnboarding] = useState<OnboardingStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadStats = useCallback(async () => {
     if (!user) return;
     try {
-      const [mesas, reporteHoy] = await Promise.all([
+      const canSeeOnboarding = user.rol === 'admin' || user.rol === 'gerente';
+      const [mesas, reporteHoy, onboardingData] = await Promise.all([
         api.operaciones.mesas(),
         api.configuracion.reportes.diario().catch(() => null),
+        canSeeOnboarding ? api.onboarding.status().catch(() => null) : Promise.resolve(null),
       ]);
       const ocupadas = mesas.filter((m) => m.estado === 'ocupada').length;
       setStats({
@@ -41,6 +47,9 @@ export default function DashboardPage() {
         ordenesAbiertas: ocupadas,
         reporteHoy,
       });
+      if (onboardingData) {
+        setOnboarding(onboardingData);
+      }
     } catch {
       // Ignorar si no tiene permisos de lectura en algún recurso
     } finally {
@@ -49,7 +58,9 @@ export default function DashboardPage() {
   }, [user]);
 
   useEffect(() => {
-    const timer = setTimeout(() => { void loadStats(); }, 0);
+    const timer = setTimeout(() => {
+      void loadStats();
+    }, 0);
     return () => clearTimeout(timer);
   }, [loadStats]);
 
@@ -78,6 +89,10 @@ export default function DashboardPage() {
           </p>
         </div>
       </div>
+
+      {onboarding && onboarding.completadoPct < 100 && (
+        <OnboardingChecklist status={onboarding} />
+      )}
 
       <div className="mb-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
@@ -150,10 +165,98 @@ export default function DashboardPage() {
             href="/configuracion"
             icon={<Settings size={28} strokeWidth={1.5} />}
             title="Configuración y Turnos"
-            description="Apertura/cierre de caja (Corte Z), zonas y personal."
+            description="Apertura/cierre de caja (Corte Z), zonas, personal y plan."
             color="group-hover:text-purple-400"
           />
         </div>
+      </div>
+    </div>
+  );
+}
+
+function OnboardingChecklist({ status }: { status: OnboardingStatusResponse }) {
+  const steps = [
+    {
+      done: status.menuConfigurado,
+      label: 'Configurar menú inicial',
+      detail: `${status.conteos.categorias} categorías, ${status.conteos.productos} productos`,
+      href: '/comandero',
+    },
+    {
+      done: status.mesasConfiguradas,
+      label: 'Dar de alta zonas y mesas',
+      detail: `${status.conteos.mesas} mesas registradas`,
+      href: '/configuracion',
+    },
+    {
+      done: status.personalConfigurado,
+      label: 'Registrar equipo operativo',
+      detail: `${status.conteos.personal} usuarios activos`,
+      href: '/configuracion',
+    },
+    {
+      done: status.primerTurnoAbierto,
+      label: 'Abrir primer turno de caja',
+      detail: `${status.conteos.turnos} turnos abiertos`,
+      href: '/configuracion',
+    },
+    {
+      done: status.primerCobroRegistrado,
+      label: 'Registrar primer cobro de orden',
+      detail: `${status.conteos.pagos} cobros procesados`,
+      href: '/comandero',
+    },
+  ];
+
+  return (
+    <div className="mb-10 glass-panel rounded-2xl border border-indigo-500/30 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-400 ring-1 ring-indigo-500/30">
+            <Sparkles size={18} />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-foreground">
+              Checklist de Activación del Restaurante
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Completa estos pasos para operar tu primer servicio en vivo ({status.completadoPct}% completado)
+            </p>
+          </div>
+        </div>
+        <div className="w-40">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-indigo-500 transition-all"
+              style={{ width: `${status.completadoPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+        {steps.map((step) => (
+          <Link
+            key={step.label}
+            href={step.href}
+            className={cn(
+              'flex flex-col justify-between rounded-xl p-3 text-xs transition-all ring-1',
+              step.done
+                ? 'bg-emerald-500/10 ring-emerald-500/30 text-emerald-200'
+                : 'bg-black/30 ring-white/10 text-foreground hover:bg-white/5',
+            )}
+          >
+            <div className="flex items-start gap-2">
+              {step.done ? (
+                <CheckCircle2 size={15} className="text-emerald-400 shrink-0 mt-0.5" />
+              ) : (
+                <Circle size={15} className="text-muted-foreground shrink-0 mt-0.5" />
+              )}
+              <span className="font-semibold leading-tight">{step.label}</span>
+            </div>
+            <span className="mt-2 text-[11px] text-muted-foreground">{step.detail}</span>
+          </Link>
+        ))}
       </div>
     </div>
   );

@@ -37,6 +37,23 @@ export interface BillingStatusResponse extends EffectiveSubscriptionResult {
   catalogoPlanes: PlanDefinition[];
 }
 
+export interface OnboardingStatusResponse {
+  menuConfigurado: boolean;
+  mesasConfiguradas: boolean;
+  personalConfigurado: boolean;
+  primerTurnoAbierto: boolean;
+  primerCobroRegistrado: boolean;
+  conteos: {
+    categorias: number;
+    productos: number;
+    mesas: number;
+    personal: number;
+    turnos: number;
+    pagos: number;
+  };
+  completadoPct: number;
+}
+
 const SUPPORTED_WEBHOOK_EVENTS = new Set<string>([
   'checkout.session.completed',
   'customer.subscription.created',
@@ -102,6 +119,52 @@ export class BillingService {
           mesasActivas,
         },
         catalogoPlanes: Object.values(PLAN_CATALOG),
+      };
+    });
+  }
+
+  async getOnboardingStatus(): Promise<OnboardingStatusResponse> {
+    return this.prisma.withTenant(async (tx) => {
+      const [categorias, productos, mesas, personal, turnos, pagos] = await Promise.all([
+        tx.categoria.count({ where: { deletedAt: null } }),
+        tx.producto.count({ where: { deletedAt: null } }),
+        tx.mesa.count({ where: { deletedAt: null } }),
+        tx.personal.count({ where: { activo: true, deletedAt: null } }),
+        tx.turno.count(),
+        tx.pago.count(),
+      ]);
+
+      const menuConfigurado = categorias >= 1 && productos >= 1;
+      const mesasConfiguradas = mesas >= 1;
+      const personalConfigurado = personal >= 2;
+      const primerTurnoAbierto = turnos >= 1;
+      const primerCobroRegistrado = pagos >= 1;
+
+      const flags = [
+        menuConfigurado,
+        mesasConfiguradas,
+        personalConfigurado,
+        primerTurnoAbierto,
+        primerCobroRegistrado,
+      ];
+      const completados = flags.filter(Boolean).length;
+      const completadoPct = Math.round((completados / flags.length) * 100);
+
+      return {
+        menuConfigurado,
+        mesasConfiguradas,
+        personalConfigurado,
+        primerTurnoAbierto,
+        primerCobroRegistrado,
+        conteos: {
+          categorias,
+          productos,
+          mesas,
+          personal,
+          turnos,
+          pagos,
+        },
+        completadoPct,
       };
     });
   }
@@ -240,8 +303,8 @@ export class BillingService {
       plan: dto.plan,
       intervalo: dto.intervalo,
       priceId,
-      successUrl: `${frontendUrl}/configuracion?tab=billing&checkout=success`,
-      cancelUrl: `${frontendUrl}/configuracion?tab=billing&checkout=canceled`,
+      successUrl: `${frontendUrl}/configuracion?tab=billing&billing=success`,
+      cancelUrl: `${frontendUrl}/configuracion?tab=billing&billing=canceled`,
       trialEndUnix,
     });
 

@@ -1,45 +1,123 @@
 'use client';
 
 import { useAuth } from '@/lib/auth-context';
-import { api, Zona, PersonalInfo, RolInfo, TurnoInfo } from '@/lib/api';
+import {
+  api,
+  Zona,
+  PersonalInfo,
+  RolInfo,
+  TurnoInfo,
+  BillingStatusResponse,
+  BillingInterval,
+} from '@/lib/api';
 import { useEffect, useState, useCallback } from 'react';
-import { Users, MapPin, Shield, Wallet } from 'lucide-react';
+import {
+  Users,
+  MapPin,
+  Shield,
+  Wallet,
+  CreditCard,
+  Check,
+  ExternalLink,
+  RefreshCw,
+} from 'lucide-react';
 import { formatMXN } from '@/lib/utils';
 import { toast } from 'sonner';
 
+type ConfigTab = 'turnos' | 'zonas' | 'personal' | 'roles' | 'billing';
+
 export default function ConfiguracionPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<'turnos' | 'zonas' | 'personal' | 'roles'>('turnos');
+  const [tab, setTab] = useState<ConfigTab>('turnos');
   const [zonas, setZonas] = useState<Zona[]>([]);
   const [personal, setPersonal] = useState<PersonalInfo[]>([]);
   const [roles, setRoles] = useState<RolInfo[]>([]);
   const [turnoActivo, setTurnoActivo] = useState<TurnoInfo | null>(null);
   const [ultimoCorte, setUltimoCorte] = useState<TurnoInfo | null>(null);
+  const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
+  const [intervalo, setIntervalo] = useState<BillingInterval>('mensual');
+  const [billingLoading, setBillingLoading] = useState(false);
+  const [billingNotice, setBillingNotice] = useState<'success' | 'canceled' | null>(null);
   const [montoApertura, setMontoApertura] = useState('500');
   const [efectivoContado, setEfectivoContado] = useState('');
   const [loading, setLoading] = useState(true);
 
+  const canViewBilling = user?.rol === 'admin' || user?.rol === 'gerente';
+  const canManageBilling = user?.rol === 'admin';
+
   const cargarDatos = useCallback(async () => {
     if (!user) return;
     try {
-      const [z, p, r, t] = await Promise.all([
+      const [z, p, r, t, b] = await Promise.all([
         api.configuracion.zonas().catch(() => []),
         api.configuracion.personal().catch(() => []),
         api.configuracion.roles().catch(() => []),
         api.configuracion.turnos.activo().catch(() => null),
+        canViewBilling ? api.billing.status().catch(() => null) : Promise.resolve(null),
       ]);
       setZonas(z);
       setPersonal(p);
       setRoles(r);
       setTurnoActivo(t);
+      if (b) {
+        setBilling(b);
+        if (b.intervalo === 'anual' || b.intervalo === 'mensual') {
+          setIntervalo(b.intervalo);
+        }
+      }
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, canViewBilling]);
 
   useEffect(() => {
-    void cargarDatos();
+    const timer = setTimeout(() => {
+      void cargarDatos();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [cargarDatos]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const requestedTab = params.get('tab');
+    const billingParam = params.get('billing') || params.get('checkout');
+
+    if (requestedTab === 'billing' || billingParam === 'success' || billingParam === 'canceled') {
+      const tabTimer = setTimeout(() => {
+        setTab('billing');
+        if (billingParam === 'success') {
+          setBillingNotice('success');
+        } else if (billingParam === 'canceled') {
+          setBillingNotice('canceled');
+        }
+      }, 0);
+
+      if (billingParam === 'success') {
+        let attempts = 0;
+        const pollInterval = setInterval(async () => {
+          attempts += 1;
+          try {
+            const fresh = await api.billing.status();
+            setBilling(fresh);
+            window.dispatchEvent(new Event('billing:updated'));
+            if (fresh.estadoEfectivo === 'ACTIVE' || attempts >= 5) {
+              clearInterval(pollInterval);
+            }
+          } catch {
+            if (attempts >= 5) clearInterval(pollInterval);
+          }
+        }, 2000);
+
+        return () => {
+          clearTimeout(tabTimer);
+          clearInterval(pollInterval);
+        };
+      }
+
+      return () => clearTimeout(tabTimer);
+    }
+  }, []);
 
   const handleAbrirTurno = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,22 +150,56 @@ export default function ConfiguracionPage() {
     }
   };
 
+  const handleCheckout = async (plan: 'ESENCIAL' | 'PRO') => {
+    setBillingLoading(true);
+    try {
+      const res = await api.billing.checkout({ plan, intervalo });
+      if (res.url) {
+        window.location.assign(res.url);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo iniciar el checkout de Stripe';
+      toast.error(msg);
+    } finally {
+      setBillingLoading(false);
+    }
+  };
+
+  const handlePortal = async () => {
+    setBillingLoading(true);
+    try {
+      const res = await api.billing.portal();
+      if (res.url) {
+        window.location.assign(res.url);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo abrir el portal de facturación';
+      toast.error(msg);
+    } finally {
+      setBillingLoading(false);
+    }
+  };
+
   const tabs = [
     { key: 'turnos' as const, label: 'Turno y Caja', icon: Wallet },
     { key: 'zonas' as const, label: 'Zonas y Mesas', icon: MapPin },
     { key: 'personal' as const, label: 'Personal', icon: Users },
     { key: 'roles' as const, label: 'Roles', icon: Shield },
+    ...(canViewBilling
+      ? [{ key: 'billing' as const, label: 'Plan y Facturación', icon: CreditCard }]
+      : []),
   ];
 
   return (
     <div style={{ padding: '1.5rem' }}>
       <h1 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '1.5rem' }}>
-        Configuración y Turnos
+        Configuración, Turnos y Suscripción
       </h1>
 
       <div
         style={{
           display: 'flex',
+          flexWrap: 'wrap',
           gap: '0.25rem',
           marginBottom: '1.5rem',
           borderBottom: '1px solid var(--border)',
@@ -387,8 +499,268 @@ export default function ConfiguracionPage() {
               ))}
             </div>
           )}
+
+          {tab === 'billing' && billing && (
+            <div className="space-y-6">
+              {billingNotice === 'success' && (
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-200 flex items-center justify-between">
+                  <div>
+                    <strong>¡Suscripción confirmada!</strong> Estamos sincronizando el estado de tu cuenta con Stripe.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void cargarDatos()}
+                    className="flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/30"
+                  >
+                    <RefreshCw size={14} /> Actualizar estado
+                  </button>
+                </div>
+              )}
+
+              {billingNotice === 'canceled' && (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200">
+                  El proceso de pago en Stripe fue cancelado. No se realizó ningún cargo.
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                <div className="card lg:col-span-2 flex flex-col justify-between gap-4">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <span className="text-xs uppercase tracking-wider text-muted-foreground">
+                        Plan Actual
+                      </span>
+                      <div className="mt-1 flex items-center gap-3">
+                        <h2 className="text-2xl font-bold text-foreground">
+                          Plan {billing.plan}
+                        </h2>
+                        <span className="rounded-full bg-indigo-500/20 px-3 py-0.5 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/30">
+                          {billing.estadoEfectivo}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {billing.estadoEfectivo === 'TRIALING' && billing.trialEndsAt
+                          ? `Fin de prueba gratuita: ${new Date(billing.trialEndsAt).toLocaleDateString('es-MX')} (${billing.diasRestantesTrial} días restantes)`
+                          : billing.currentPeriodEnd
+                            ? `Próxima renovación: ${new Date(billing.currentPeriodEnd).toLocaleDateString('es-MX')}`
+                            : 'Suscripción administrada vía Stripe'}
+                      </p>
+                    </div>
+
+                    {canManageBilling && billing.stripeCustomerId && (
+                      <button
+                        type="button"
+                        disabled={billingLoading}
+                        onClick={() => void handlePortal()}
+                        className="btn btn-secondary flex items-center gap-2 text-xs"
+                      >
+                        <ExternalLink size={14} />
+                        Administrar en Portal Stripe
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-2">
+                    <UsageBar
+                      label="Usuarios activos"
+                      actual={billing.uso.usuariosActivos}
+                      maximo={billing.limites.maxUsuarios}
+                    />
+                    <UsageBar
+                      label="Mesas configuradas"
+                      actual={billing.uso.mesasActivas}
+                      maximo={billing.limites.maxMesas}
+                    />
+                  </div>
+                </div>
+
+                <div className="card flex flex-col justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">
+                      Intervalo de Facturación
+                    </h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Elige facturación mensual o anual para tu restaurante.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-black/40 p-1.5 ring-1 ring-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setIntervalo('mensual')}
+                      className={`rounded-lg py-2 text-xs font-semibold transition-all ${
+                        intervalo === 'mensual'
+                          ? 'bg-indigo-600 text-white shadow'
+                          : 'text-muted-foreground hover:text-white'
+                      }`}
+                    >
+                      Mensual
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIntervalo('anual')}
+                      className={`rounded-lg py-2 text-xs font-semibold transition-all ${
+                        intervalo === 'anual'
+                          ? 'bg-indigo-600 text-white shadow'
+                          : 'text-muted-foreground hover:text-white'
+                      }`}
+                    >
+                      Anual (-16%)
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                {billing.catalogoPlanes.map((planItem) => {
+                  const isCurrent = billing.plan === planItem.id;
+                  return (
+                    <div
+                      key={planItem.id}
+                      className={`card flex flex-col justify-between gap-4 border ${
+                        isCurrent ? 'border-indigo-500/60 ring-1 ring-indigo-500/40' : 'border-white/10'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-lg font-bold text-foreground">{planItem.nombre}</h3>
+                          {isCurrent && (
+                            <span className="rounded-md bg-indigo-500/20 px-2 py-0.5 text-[11px] font-semibold text-indigo-300">
+                              Plan actual
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
+                          {planItem.descripcion}
+                        </p>
+
+                        <ul className="mt-4 space-y-2 text-xs text-foreground">
+                          <li className="flex items-center gap-2">
+                            <Check size={14} className="text-emerald-400 shrink-0" />
+                            <span>
+                              Hasta{' '}
+                              <strong>
+                                {planItem.id === 'ENTERPRISE'
+                                  ? 'Ilimitados'
+                                  : planItem.limites.maxUsuarios}
+                              </strong>{' '}
+                              usuarios activos
+                            </span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <Check size={14} className="text-emerald-400 shrink-0" />
+                            <span>
+                              Hasta{' '}
+                              <strong>
+                                {planItem.id === 'ENTERPRISE'
+                                  ? 'Ilimitadas'
+                                  : planItem.limites.maxMesas}
+                              </strong>{' '}
+                              mesas activas
+                            </span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <Check
+                              size={14}
+                              className={
+                                planItem.features.inventario
+                                  ? 'text-emerald-400 shrink-0'
+                                  : 'text-zinc-600 shrink-0'
+                              }
+                            />
+                            <span
+                              className={
+                                planItem.features.inventario ? '' : 'text-muted-foreground line-through'
+                              }
+                            >
+                              Inventario, recetas y costo promedio
+                            </span>
+                          </li>
+                          <li className="flex items-center gap-2">
+                            <Check
+                              size={14}
+                              className={
+                                planItem.features.reportes_avanzados
+                                  ? 'text-emerald-400 shrink-0'
+                                  : 'text-zinc-600 shrink-0'
+                              }
+                            />
+                            <span
+                              className={
+                                planItem.features.reportes_avanzados
+                                  ? ''
+                                  : 'text-muted-foreground line-through'
+                              }
+                            >
+                              Reportes de Food Cost y mermas
+                            </span>
+                          </li>
+                        </ul>
+                      </div>
+
+                      <div>
+                        {planItem.id === 'ENTERPRISE' ? (
+                          <a
+                            href="mailto:ventas@gastromanager.mx?subject=Solicitud%20Plan%20Enterprise"
+                            className="btn btn-secondary w-full text-center text-xs"
+                          >
+                            Contactar a Ventas
+                          </a>
+                        ) : canManageBilling ? (
+                          <button
+                            type="button"
+                            disabled={billingLoading}
+                            onClick={() => void handleCheckout(planItem.id as 'ESENCIAL' | 'PRO')}
+                            className="btn btn-primary w-full text-xs"
+                          >
+                            {isCurrent && billing.estadoEfectivo === 'ACTIVE'
+                              ? `Cambiar a ${intervalo}`
+                              : `Activar Plan ${planItem.nombre} (${intervalo})`}
+                          </button>
+                        ) : (
+                          <div className="text-center text-[11px] text-muted-foreground">
+                            Solo el administrador puede modificar la suscripción
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </>
       )}
+    </div>
+  );
+}
+
+function UsageBar({
+  label,
+  actual,
+  maximo,
+}: {
+  label: string;
+  actual: number;
+  maximo: number;
+}) {
+  const pct = maximo > 0 ? Math.min(100, Math.round((actual / maximo) * 100)) : 0;
+  const nearLimit = pct >= 80;
+  return (
+    <div className="rounded-xl bg-black/30 p-3 ring-1 ring-white/10">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-medium text-muted-foreground">{label}</span>
+        <span className="font-semibold text-foreground">
+          {actual} / {maximo >= 999 ? '∞' : maximo}
+        </span>
+      </div>
+      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
+        <div
+          className={`h-full rounded-full transition-all ${
+            nearLimit ? 'bg-amber-400' : 'bg-indigo-500'
+          }`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
     </div>
   );
 }

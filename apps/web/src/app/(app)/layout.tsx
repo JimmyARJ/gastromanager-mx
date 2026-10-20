@@ -1,8 +1,10 @@
 'use client';
 
 import { useAuth } from '@/lib/auth-context';
+import { api, BillingStatusResponse } from '@/lib/api';
 import { useRouter, usePathname } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState, useCallback } from 'react';
+import Link from 'next/link';
 import {
   LayoutDashboard,
   ClipboardList,
@@ -10,6 +12,9 @@ import {
   Settings,
   LogOut,
   ChefHat,
+  AlertTriangle,
+  Sparkles,
+  ShieldAlert,
 } from 'lucide-react';
 
 const navItems = [
@@ -23,12 +28,42 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, tenant, isLoading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const [billingStatus, setBillingStatus] = useState<BillingStatusResponse | null>(null);
+
+  const canViewBilling = user?.rol === 'admin' || user?.rol === 'gerente';
+
+  const fetchBilling = useCallback(async () => {
+    if (!canViewBilling) return;
+    try {
+      const status = await api.billing.status();
+      setBillingStatus(status);
+    } catch {
+      // Silencioso si el rol no tiene acceso
+    }
+  }, [canViewBilling]);
 
   useEffect(() => {
     if (!isLoading && !user) {
       router.push('/');
     }
   }, [isLoading, user, router]);
+
+  useEffect(() => {
+    if (!canViewBilling) return;
+    const timer = setTimeout(() => {
+      void fetchBilling();
+    }, 0);
+    const onPaymentRequired = () => {
+      void fetchBilling();
+    };
+    window.addEventListener('billing:payment-required', onPaymentRequired);
+    window.addEventListener('billing:updated', onPaymentRequired);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('billing:payment-required', onPaymentRequired);
+      window.removeEventListener('billing:updated', onPaymentRequired);
+    };
+  }, [canViewBilling, fetchBilling]);
 
   if (isLoading || !user) {
     return (
@@ -95,7 +130,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               {tenant?.nombre || 'GastroManager'}
             </div>
             <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)' }}>
-              v0.1.0
+              {billingStatus ? `Plan ${billingStatus.plan}` : 'v0.2.0'}
             </div>
           </div>
         </div>
@@ -104,7 +139,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {navItems.map((item) => {
             const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
             return (
-              <a
+              <Link
                 key={item.href}
                 href={item.href}
                 style={{
@@ -124,7 +159,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               >
                 <item.icon size={18} />
                 {item.label}
-              </a>
+              </Link>
             );
           })}
         </nav>
@@ -206,10 +241,78 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           flex: 1,
           overflow: 'auto',
           backgroundColor: 'var(--bg-primary)',
+          display: 'flex',
+          flexDirection: 'column',
         }}
       >
-        {children}
+        {canViewBilling && billingStatus && (
+          <SubscriptionBanner status={billingStatus} />
+        )}
+        <div style={{ flex: 1 }}>{children}</div>
       </main>
+    </div>
+  );
+}
+
+function SubscriptionBanner({ status }: { status: BillingStatusResponse }) {
+  if (status.estadoEfectivo === 'ACTIVE') {
+    return null;
+  }
+
+  if (status.estadoEfectivo === 'TRIALING') {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-500/30 bg-indigo-500/10 px-4 py-2.5 text-xs text-indigo-200">
+        <div className="flex items-center gap-2">
+          <Sparkles size={15} className="text-indigo-400 shrink-0" />
+          <span>
+            <strong>Prueba gratuita activa ({status.plan}):</strong> Te quedan{' '}
+            <strong>{status.diasRestantesTrial} días</strong> de evaluación completa.
+          </span>
+        </div>
+        <Link
+          href="/configuracion?tab=billing"
+          className="rounded-md bg-indigo-500 px-3 py-1 font-semibold text-white hover:bg-indigo-400 transition-colors"
+        >
+          Elegir plan y activar
+        </Link>
+      </div>
+    );
+  }
+
+  if (status.estadoEfectivo === 'PAST_DUE') {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-xs text-amber-200">
+        <div className="flex items-center gap-2">
+          <AlertTriangle size={15} className="text-amber-400 shrink-0" />
+          <span>
+            <strong>Pago pendiente (periodo de gracia):</strong> Tu operación sigue activa por{' '}
+            <strong>{status.diasRestantesGracia} días más</strong>. Actualiza tu método de pago para evitar suspensión.
+          </span>
+        </div>
+        <Link
+          href="/configuracion?tab=billing"
+          className="rounded-md bg-amber-500 px-3 py-1 font-semibold text-black hover:bg-amber-400 transition-colors"
+        >
+          Actualizar método de pago
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-red-500/40 bg-red-500/20 px-4 py-2.5 text-xs text-red-100">
+      <div className="flex items-center gap-2">
+        <ShieldAlert size={15} className="text-red-400 shrink-0" />
+        <span>
+          <strong>Suscripción suspendida ({status.estadoEfectivo}):</strong> Puedes cobrar y cerrar cuentas abiertas o cerrar turno, pero no abrir nuevas órdenes hasta reactivar tu plan.
+        </span>
+      </div>
+      <Link
+        href="/configuracion?tab=billing"
+        className="rounded-md bg-red-500 px-3 py-1 font-semibold text-white hover:bg-red-400 transition-colors"
+      >
+        Reactivar suscripción
+      </Link>
     </div>
   );
 }

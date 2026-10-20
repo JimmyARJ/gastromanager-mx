@@ -214,15 +214,106 @@ export interface ReporteDiarioResponse {
   }>;
 }
 
+export type PlanId = 'ESENCIAL' | 'PRO' | 'ENTERPRISE';
+export type BillingInterval = 'mensual' | 'anual';
+export type TenantSubscriptionState =
+  | 'TRIALING'
+  | 'ACTIVE'
+  | 'PAST_DUE'
+  | 'SUSPENDED'
+  | 'CANCELED';
+
+export interface PlanDefinitionItem {
+  id: PlanId;
+  nombre: string;
+  descripcion: string;
+  autoservicio: boolean;
+  limites: {
+    maxUsuarios: number;
+    maxMesas: number;
+  };
+  features: {
+    inventario: boolean;
+    reportes_avanzados: boolean;
+  };
+}
+
+export interface BillingStatusResponse {
+  estadoEfectivo: TenantSubscriptionState;
+  plan: PlanId;
+  enGracia: boolean;
+  diasRestantesTrial: number;
+  diasRestantesGracia: number;
+  trialEndsAt: string | null;
+  graceUntil: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  limites: {
+    maxUsuarios: number;
+    maxMesas: number;
+  };
+  features: {
+    inventario: boolean;
+    reportes_avanzados: boolean;
+  };
+  intervalo: string | null;
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+  uso: {
+    usuariosActivos: number;
+    mesasActivas: number;
+  };
+  catalogoPlanes: PlanDefinitionItem[];
+}
+
+export interface OnboardingStatusResponse {
+  menuConfigurado: boolean;
+  mesasConfiguradas: boolean;
+  personalConfigurado: boolean;
+  primerTurnoAbierto: boolean;
+  primerCobroRegistrado: boolean;
+  conteos: {
+    categorias: number;
+    productos: number;
+    mesas: number;
+    personal: number;
+    turnos: number;
+    pagos: number;
+  };
+  completadoPct: number;
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
 }
 
-interface ApiErrorPayload {
+export interface ApiErrorPayload {
   mensaje?: string;
   message?: string;
-  codigo?: string;
+  codigo?: string | number;
+  code?: string;
+  estadoEfectivo?: TenantSubscriptionState;
+  recurso?: string;
+  actual?: number;
+  maximo?: number;
+  plan?: PlanId;
+  funcion?: string;
+  planRequerido?: PlanId;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  payload: ApiErrorPayload;
+
+  constructor(message: string, status: number, payload: ApiErrorPayload) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = payload.code || (typeof payload.codigo === 'string' ? payload.codigo : undefined);
+    this.payload = payload;
+  }
 }
 
 async function request<T>(endpoint: string, opts: RequestOptions = {}, retries = 1): Promise<T> {
@@ -264,10 +355,49 @@ async function request<T>(endpoint: string, opts: RequestOptions = {}, retries =
     const error: ApiErrorPayload = await res
       .json()
       .catch(() => ({ mensaje: 'Error de red' }));
-    if (res.status === 403) {
-      throw new Error(error.mensaje || 'Permisos insuficientes para esta acción (403)');
+
+    if (res.status === 402) {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('billing:payment-required', { detail: error }));
+      }
+      if (error.code === 'SUSCRIPCION_VENCIDA') {
+        throw new ApiError(
+          error.message ||
+            'Tu suscripción está vencida o suspendida. Reactívala en Plan y Facturación para continuar operando.',
+          402,
+          error,
+        );
+      }
+      if (error.code === 'LIMITE_DEL_PLAN') {
+        throw new ApiError(
+          error.message ||
+            `Has alcanzado el límite de ${error.recurso ?? 'recursos'} (${error.actual ?? 0}/${error.maximo ?? 0}) de tu plan ${error.plan ?? ''}.`,
+          402,
+          error,
+        );
+      }
+      if (error.code === 'FUNCION_NO_INCLUIDA') {
+        throw new ApiError(
+          error.message ||
+            `La función '${error.funcion ?? ''}' requiere el plan ${error.planRequerido ?? 'PRO'}.`,
+          402,
+          error,
+        );
+      }
     }
-    throw new Error(error.mensaje || error.message || `Error ${res.status}`);
+
+    if (res.status === 403) {
+      throw new ApiError(
+        error.mensaje || 'Permisos insuficientes para esta acción (403)',
+        403,
+        error,
+      );
+    }
+    throw new ApiError(
+      error.mensaje || error.message || `Error ${res.status}`,
+      res.status,
+      error,
+    );
   }
 
   return (await res.json()) as T;
@@ -335,7 +465,10 @@ export const api = {
           method: 'POST',
           body: { montoApertura },
         }),
-      movimientoCaja: (turnoId: number, data: { tipo: 'entrada' | 'salida'; monto: number; concepto: string }) =>
+      movimientoCaja: (
+        turnoId: number,
+        data: { tipo: 'entrada' | 'salida'; monto: number; concepto: string },
+      ) =>
         request<unknown>(`/configuracion/turnos/${turnoId}/movimientos`, {
           method: 'POST',
           body: data,
@@ -353,5 +486,20 @@ export const api = {
           `/configuracion/reportes/diario${fecha ? `?fecha=${encodeURIComponent(fecha)}` : ''}`,
         ),
     },
+  },
+  billing: {
+    status: () => request<BillingStatusResponse>('/billing/status'),
+    checkout: (data: { plan: 'ESENCIAL' | 'PRO'; intervalo: BillingInterval }) =>
+      request<{ url: string; sessionId: string }>('/billing/checkout', {
+        method: 'POST',
+        body: data,
+      }),
+    portal: () =>
+      request<{ url: string }>('/billing/portal', {
+        method: 'POST',
+      }),
+  },
+  onboarding: {
+    status: () => request<OnboardingStatusResponse>('/onboarding/status'),
   },
 };
