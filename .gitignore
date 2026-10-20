@@ -4,5 +4,6 @@ dist
 .turbo
 *.tsbuildinfo
 .env
+.env.test
 .env.local
 .env.*.local
