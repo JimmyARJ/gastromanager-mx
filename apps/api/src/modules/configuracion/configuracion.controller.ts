@@ -21,6 +21,7 @@ import {
 } from './dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+import { AllowWhenSuspended } from '../../common/decorators/allow-when-suspended.decorator';
 import { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 
 @UseGuards(AuthGuard)
@@ -40,6 +41,7 @@ export class ConfiguracionController {
     return this.configuracionService.findAllZonas();
   }
 
+  @AllowWhenSuspended()
   @RequirePermissions('mesas:limpiar')
   @Patch('mesas/:id/liberar')
   liberarMesa(@Param('id', ParseIntPipe) id: number) {
@@ -112,6 +114,7 @@ export class ConfiguracionController {
     return this.configuracionService.registrarMovimientoCaja(id, dto, req.user);
   }
 
+  @AllowWhenSuspended()
   @RequirePermissions('turnos:cerrar')
   @Post('turnos/:id/cerrar')
   cerrarTurno(

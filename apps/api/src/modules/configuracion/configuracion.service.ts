@@ -11,6 +11,7 @@ import {
   CajaMovimientoDto,
 } from './dto';
 import { AuditService } from '../audit/audit.service';
+import { LimitsService } from '../billing/limits.service';
 import { JwtUserPayload } from '../../common/interfaces/authenticated-request.interface';
 
 const Decimal = Prisma.Decimal;
@@ -26,6 +27,7 @@ export class ConfiguracionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly limits: LimitsService,
   ) {}
 
   async createZona(dto: CreateZonaDto) {
@@ -45,16 +47,17 @@ export class ConfiguracionService {
   }
 
   async createMesa(dto: CreateMesaDto) {
-    return this.prisma.withTenant(async (tx, tenantId) =>
-      tx.mesa.create({
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      await this.limits.assertPuedeCrearMesa(tx, tenantId);
+      return tx.mesa.create({
         data: {
           tenantId,
           numeroMesa: dto.numeroMesa,
           zonaId: dto.zonaId,
           capacidad: dto.capacidad ?? 4,
         },
-      }),
-    );
+      });
+    });
   }
 
   async findAllMesas() {
@@ -79,6 +82,7 @@ export class ConfiguracionService {
 
   async createPersonal(dto: CreatePersonalDto) {
     return this.prisma.withTenant(async (tx, tenantId) => {
+      await this.limits.assertPuedeCrearUsuario(tx, tenantId);
       const passwordHash = await bcrypt.hash(dto.password, 12);
       const pinAcceso = dto.pin ? await bcrypt.hash(dto.pin, 12) : null;
       return tx.personal.create({

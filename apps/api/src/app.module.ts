@@ -15,6 +15,7 @@ import { BillingModule } from './modules/billing/billing.module';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
+import { TenantStatusGuard } from './modules/billing/guards/tenant-status.guard';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_GUARD, useClass: TenantStatusGuard },
   ],
 })
 export class AppModule {

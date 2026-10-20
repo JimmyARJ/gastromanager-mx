@@ -21,16 +21,19 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         : { message: 'Error interno del servidor' };
 
     let message: string | string[] = 'Error interno del servidor';
+    let extraFields: Record<string, unknown> = {};
+
     if (typeof errorResponse === 'string') {
       message = errorResponse;
-    } else if (
-      errorResponse &&
-      typeof errorResponse === 'object' &&
-      'message' in errorResponse
-    ) {
-      const rawMessage = (errorResponse as { message: unknown }).message;
-      if (typeof rawMessage === 'string' || Array.isArray(rawMessage)) {
-        message = rawMessage as string | string[];
+    } else if (errorResponse && typeof errorResponse === 'object') {
+      const obj = errorResponse as Record<string, unknown>;
+      if ('message' in obj && (typeof obj.message === 'string' || Array.isArray(obj.message))) {
+        message = obj.message as string | string[];
+      } else if ('mensaje' in obj && typeof obj.mensaje === 'string') {
+        message = obj.mensaje;
+      }
+      if ('code' in obj || 'codigo' in obj) {
+        extraFields = { ...obj };
       }
     }
 
@@ -58,6 +61,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
 
     response.status(status).json({
+      ...extraFields,
       codigo: status,
       mensaje: message,
       requestId,

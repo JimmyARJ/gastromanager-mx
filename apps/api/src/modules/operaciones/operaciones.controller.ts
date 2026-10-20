@@ -21,6 +21,7 @@ import {
 } from './dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
+import { AllowWhenSuspended } from '../../common/decorators/allow-when-suspended.decorator';
 import { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 
 @UseGuards(AuthGuard)
@@ -34,6 +35,7 @@ export class OperacionesController {
     return this.operacionesService.findAllMesas();
   }
 
+  @AllowWhenSuspended()
   @RequirePermissions('mesas:limpiar')
   @Patch('mesas/:id')
   updateMesa(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateMesaDto) {
@@ -64,12 +66,14 @@ export class OperacionesController {
     return this.operacionesService.addDetalleToOrden(BigInt(id), body.detalles);
   }
 
+  @AllowWhenSuspended()
   @RequirePermissions('pagos:autorizar')
   @Post('ordenes/:id/cerrar')
   cerrarOrden(@Param('id') id: string) {
     return this.operacionesService.cerrarOrden(BigInt(id));
   }
 
+  @AllowWhenSuspended()
   @RequirePermissions('pagos:autorizar')
   @Post('pagos')
   registrarPago(
