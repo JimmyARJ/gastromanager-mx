@@ -49,7 +49,8 @@ export default function DashboardPage() {
   }, [user]);
 
   useEffect(() => {
-    void loadStats();
+    const timer = setTimeout(() => { void loadStats(); }, 0);
+    return () => clearTimeout(timer);
   }, [loadStats]);
 
   const hora = new Date().getHours();

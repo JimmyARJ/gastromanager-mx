@@ -39,7 +39,7 @@ export default function CocinaPage() {
   }, [user]);
 
   useEffect(() => {
-    void loadData();
+    const initTimer = setTimeout(() => { void loadData(); }, 0);
     const interval = setInterval(() => {
       void loadData();
     }, 10000);
@@ -53,6 +53,7 @@ export default function CocinaPage() {
     }
 
     return () => {
+      clearTimeout(initTimer);
       clearInterval(interval);
       es?.close();
     };
@@ -122,7 +123,7 @@ export default function CocinaPage() {
           {ordenes.map((orden) => {
             const minutos = Math.max(
               0,
-              Math.round((Date.now() - new Date(orden.createdAt).getTime()) / 60000),
+              Math.round((lastUpdate.getTime() - new Date(orden.createdAt).getTime()) / 60000),
             );
             const esUrgente = minutos >= 15;
             const esMedio = minutos >= 10 && minutos < 15;

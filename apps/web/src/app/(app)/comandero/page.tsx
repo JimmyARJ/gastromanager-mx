@@ -69,7 +69,8 @@ export default function ComanderoPage() {
   }, [user, selectedCat]);
 
   useEffect(() => {
-    void cargarCatalogoYMesas();
+    const timer = setTimeout(() => { void cargarCatalogoYMesas(); }, 0);
+    return () => clearTimeout(timer);
   }, [cargarCatalogoYMesas]);
 
   const productosFiltrados = productos.filter((p) => {

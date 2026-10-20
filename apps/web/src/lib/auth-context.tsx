@@ -45,14 +45,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   useEffect(() => {
-    void verifySession();
+    const timer = setTimeout(() => { void verifySession(); }, 0);
 
     const handleUnauthorized = () => {
       void logout();
     };
 
     window.addEventListener('auth:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    return () => { clearTimeout(timer); window.removeEventListener('auth:unauthorized', handleUnauthorized); };
   }, [verifySession, logout]);
 
   const login = async (slug: string, username: string, pass: string) => {
