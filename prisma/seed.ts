@@ -25,22 +25,49 @@ async function main() {
   // ═══ 2. ROLES ═══
   const rolesData = [
     { nombre: 'admin', permisos: ['*'], esSistema: true },
-    { nombre: 'gerente', permisos: ['ordenes:*', 'reportes:*', 'personal:*', 'descuentos:autorizar'], esSistema: true },
-    { nombre: 'mesero', permisos: ['ordenes:crear', 'ordenes:ver', 'mesas:ver'], esSistema: true },
-    { nombre: 'cocinero', permisos: ['ordenes:ver', 'cocina:*'], esSistema: true },
-    { nombre: 'bartender', permisos: ['ordenes:ver', 'barra:*'], esSistema: true },
-    { nombre: 'cajero', permisos: ['pagos:*', 'turnos:*', 'ordenes:ver'], esSistema: true },
+    {
+      nombre: 'gerente',
+      permisos: [
+        'catalogo:*',
+        'mesas:*',
+        'zonas:*',
+        'ordenes:*',
+        'pagos:*',
+        'turnos:*',
+        'cocina:*',
+        'reportes:*',
+        'personal:*',
+        'descuentos:autorizar',
+      ],
+      esSistema: true,
+    },
+    {
+      nombre: 'mesero',
+      permisos: ['catalogo:ver', 'ordenes:crear', 'ordenes:editar', 'ordenes:ver', 'mesas:ver', 'mesas:editar'],
+      esSistema: true,
+    },
+    { nombre: 'cocinero', permisos: ['ordenes:ver', 'cocina:*', 'mesas:ver'], esSistema: true },
+    { nombre: 'bartender', permisos: ['ordenes:ver', 'barra:*', 'cocina:*'], esSistema: true },
+    {
+      nombre: 'cajero',
+      permisos: ['catalogo:ver', 'pagos:*', 'turnos:*', 'ordenes:ver', 'ordenes:cerrar', 'mesas:ver'],
+      esSistema: true,
+    },
   ];
 
-  const roles: Record<string, any> = {};
+  const roles: Record<string, { id: number; nombre: string }> = {};
   for (const r of rolesData) {
-    // Verificar si ya existe este rol para este tenant
     let role = await prisma.role.findFirst({
       where: { tenantId: tenant.id, nombre: r.nombre },
     });
     if (!role) {
       role = await prisma.role.create({
         data: { tenantId: tenant.id, ...r },
+      });
+    } else {
+      role = await prisma.role.update({
+        where: { id: role.id },
+        data: { permisos: r.permisos },
       });
     }
     roles[r.nombre] = role;
@@ -49,15 +76,17 @@ async function main() {
 
   // ═══ 3. PERSONAL ═══
   const passwordHash = await bcrypt.hash('admin123', 12);
+  const adminPinHash = await bcrypt.hash('0000', 12);
 
   const admin = await prisma.personal.upsert({
     where: { tenantId_username: { tenantId: tenant.id, username: 'admin' } },
-    update: {},
+    update: { pinAcceso: adminPinHash },
     create: {
       tenantId: tenant.id,
       nombreCompleto: 'Carlos Admin',
       username: 'admin',
       passwordHash,
+      pinAcceso: adminPinHash,
       rolId: roles.admin.id,
       activo: true,
     },
@@ -104,10 +133,11 @@ async function main() {
       activo: true,
     },
   });
-  console.log(`✅ Personal: ${admin.nombreCompleto}, ${gerente.nombreCompleto}, ${mesero.nombreCompleto}, ${cocinero.nombreCompleto}`);
+  console.log(
+    `✅ Personal: ${admin.nombreCompleto}, ${gerente.nombreCompleto}, ${mesero.nombreCompleto}, ${cocinero.nombreCompleto}`,
+  );
 
   // ═══ 4. ZONAS Y MESAS ═══
-  // Primero limpiamos para permitir re-ejecución
   const existingZonas = await prisma.zona.findMany({ where: { tenantId: tenant.id } });
   if (existingZonas.length === 0) {
     const zonaTerraza = await prisma.zona.create({
@@ -134,9 +164,9 @@ async function main() {
     for (const m of mesasData) {
       await prisma.mesa.create({ data: { tenantId: tenant.id, ...m } });
     }
-    console.log(`✅ Zonas: 3 zonas con 8 mesas`);
+    console.log('✅ Zonas: 3 zonas con 8 mesas');
   } else {
-    console.log(`⏭️  Zonas ya existen, saltando...`);
+    console.log('⏭️  Zonas ya existen, saltando...');
   }
 
   // ═══ 5. CATEGORÍAS Y PRODUCTOS ═══
@@ -158,7 +188,6 @@ async function main() {
       data: { tenantId: tenant.id, nombre: 'Especiales', color: '#F39C12', orden: 5 },
     });
 
-    // Modificadores
     const modTermino = await prisma.modificadorGrupo.create({
       data: {
         tenantId: tenant.id,
@@ -183,30 +212,30 @@ async function main() {
         seleccionMax: 3,
         opciones: {
           create: [
-            { nombre: 'Guacamole', precioExtra: 15.00, orden: 1 },
-            { nombre: 'Queso extra', precioExtra: 10.00, orden: 2 },
-            { nombre: 'Cebolla asada', precioExtra: 8.00, orden: 3 },
+            { nombre: 'Guacamole', precioExtra: 15.0, orden: 1 },
+            { nombre: 'Queso extra', precioExtra: 10.0, orden: 2 },
+            { nombre: 'Cebolla asada', precioExtra: 8.0, orden: 3 },
           ],
         },
       },
     });
 
     const productos = [
-      { nombre: 'Taco al Pastor', precio: 25.00, categoriaId: catTacos.id },
-      { nombre: 'Taco de Bistec', precio: 30.00, categoriaId: catTacos.id },
-      { nombre: 'Taco de Suadero', precio: 28.00, categoriaId: catTacos.id },
-      { nombre: 'Quesadilla de Chicharrón', precio: 35.00, categoriaId: catTacos.id },
-      { nombre: 'Gringa', precio: 40.00, categoriaId: catTacos.id },
-      { nombre: 'Agua de Horchata', precio: 30.00, categoriaId: catBebidas.id },
-      { nombre: 'Agua de Jamaica', precio: 30.00, categoriaId: catBebidas.id },
-      { nombre: 'Refresco', precio: 25.00, categoriaId: catBebidas.id },
-      { nombre: 'Cerveza', precio: 45.00, categoriaId: catBebidas.id },
-      { nombre: 'Michelada', precio: 65.00, categoriaId: catBebidas.id },
-      { nombre: 'Guacamole con Totopos', precio: 85.00, categoriaId: catEntradas.id },
-      { nombre: 'Queso Fundido', precio: 95.00, categoriaId: catEntradas.id },
-      { nombre: 'Volcanes', precio: 45.00, categoriaId: catEspeciales.id },
-      { nombre: 'Flan Napolitano', precio: 45.00, categoriaId: catPostres.id },
-      { nombre: 'Churros', precio: 40.00, categoriaId: catPostres.id },
+      { nombre: 'Taco al Pastor', precio: 25.0, categoriaId: catTacos.id },
+      { nombre: 'Taco de Bistec', precio: 30.0, categoriaId: catTacos.id },
+      { nombre: 'Taco de Suadero', precio: 28.0, categoriaId: catTacos.id },
+      { nombre: 'Quesadilla de Chicharrón', precio: 35.0, categoriaId: catTacos.id },
+      { nombre: 'Gringa', precio: 40.0, categoriaId: catTacos.id },
+      { nombre: 'Agua de Horchata', precio: 30.0, categoriaId: catBebidas.id },
+      { nombre: 'Agua de Jamaica', precio: 30.0, categoriaId: catBebidas.id },
+      { nombre: 'Refresco', precio: 25.0, categoriaId: catBebidas.id },
+      { nombre: 'Cerveza', precio: 45.0, categoriaId: catBebidas.id },
+      { nombre: 'Michelada', precio: 65.0, categoriaId: catBebidas.id },
+      { nombre: 'Guacamole con Totopos', precio: 85.0, categoriaId: catEntradas.id },
+      { nombre: 'Queso Fundido', precio: 95.0, categoriaId: catEntradas.id },
+      { nombre: 'Volcanes', precio: 45.0, categoriaId: catEspeciales.id },
+      { nombre: 'Flan Napolitano', precio: 45.0, categoriaId: catPostres.id },
+      { nombre: 'Churros', precio: 40.0, categoriaId: catPostres.id },
     ];
 
     for (const p of productos) {
@@ -222,15 +251,17 @@ async function main() {
         });
       }
     }
-    console.log(`✅ Catálogo: 5 categorías, ${productos.length} productos, 2 grupos de modificadores`);
+    console.log(
+      `✅ Catálogo: 5 categorías, ${productos.length} productos, 2 grupos de modificadores`,
+    );
   } else {
-    console.log(`⏭️  Catálogo ya existe, saltando...`);
+    console.log('⏭️  Catálogo ya existe, saltando...');
   }
 
   console.log('\n🎉 ¡Seed completado!');
   console.log('\n📋 Credenciales de prueba:');
   console.log('   Slug: tacos-el-patron');
-  console.log('   Admin:   admin / admin123');
+  console.log('   Admin:   admin / admin123 (PIN: 0000)');
   console.log('   Gerente: maria.g / gerente123 (PIN: 5678)');
   console.log('   Mesero:  pedro.m / mesero123 (PIN: 1234)');
 }

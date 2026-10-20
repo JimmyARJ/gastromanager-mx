@@ -1,7 +1,7 @@
 import { IsInt, IsOptional, IsArray, ValidateNested, Min, IsString } from 'class-validator';
 import { Type } from 'class-transformer';
 
-class DetalleOrdenItemDto {
+export class DetalleOrdenItemDto {
   @IsInt()
   productoId: number;
 
@@ -14,7 +14,9 @@ class DetalleOrdenItemDto {
   notas?: string;
 
   @IsOptional()
-  modificadores?: any;
+  @IsArray()
+  @IsInt({ each: true })
+  modificadorOpcionIds?: number[];
 }
 
 export class CreateOrdenDto {
@@ -26,6 +28,13 @@ export class CreateOrdenDto {
   @Min(1)
   numComensales?: number;
 
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DetalleOrdenItemDto)
+  detalles: DetalleOrdenItemDto[];
+}
+
+export class AddDetallesOrdenDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => DetalleOrdenItemDto)

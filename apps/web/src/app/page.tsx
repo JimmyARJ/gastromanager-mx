@@ -7,7 +7,7 @@ import { ChefHat, Lock, User, Store, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function LoginPage() {
-  const { token, isLoading, loginPin } = useAuth();
+  const { user, isLoading, loginPin } = useAuth();
   const router = useRouter();
 
   const [slug, setSlug] = useState('tacos-el-patron');
@@ -17,10 +17,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!isLoading && token) {
+    if (!isLoading && user) {
       router.push('/dashboard');
     }
-  }, [isLoading, token, router]);
+  }, [isLoading, user, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,8 +30,9 @@ export default function LoginPage() {
       await loginPin(slug, username, pin);
       toast.success('Sesión iniciada correctamente');
       router.push('/dashboard');
-    } catch (err: any) {
-      toast.error(err.message || 'Credenciales incorrectas');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Credenciales incorrectas';
+      toast.error(message);
     } finally {
       setLoading(false);
     }

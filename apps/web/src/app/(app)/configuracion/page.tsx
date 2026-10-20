@@ -1,33 +1,79 @@
 'use client';
 
 import { useAuth } from '@/lib/auth-context';
-import { api } from '@/lib/api';
-import { useEffect, useState } from 'react';
-import { Users, MapPin, Shield } from 'lucide-react';
+import { api, Zona, PersonalInfo, RolInfo, TurnoInfo } from '@/lib/api';
+import { useEffect, useState, useCallback } from 'react';
+import { Users, MapPin, Shield, Wallet } from 'lucide-react';
+import { formatMXN } from '@/lib/utils';
+import { toast } from 'sonner';
 
 export default function ConfiguracionPage() {
-  const { token } = useAuth();
-  const [tab, setTab] = useState<'zonas' | 'personal' | 'roles'>('zonas');
-  const [zonas, setZonas] = useState<any[]>([]);
-  const [personal, setPersonal] = useState<any[]>([]);
-  const [roles, setRoles] = useState<any[]>([]);
+  const { user } = useAuth();
+  const [tab, setTab] = useState<'turnos' | 'zonas' | 'personal' | 'roles'>('turnos');
+  const [zonas, setZonas] = useState<Zona[]>([]);
+  const [personal, setPersonal] = useState<PersonalInfo[]>([]);
+  const [roles, setRoles] = useState<RolInfo[]>([]);
+  const [turnoActivo, setTurnoActivo] = useState<TurnoInfo | null>(null);
+  const [ultimoCorte, setUltimoCorte] = useState<TurnoInfo | null>(null);
+  const [montoApertura, setMontoApertura] = useState('500');
+  const [efectivoContado, setEfectivoContado] = useState('');
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!token) return;
-    Promise.all([
-      api.configuracion.zonas(token),
-      api.configuracion.personal(token),
-      api.configuracion.roles(token),
-    ]).then(([z, p, r]) => {
+  const cargarDatos = useCallback(async () => {
+    if (!user) return;
+    try {
+      const [z, p, r, t] = await Promise.all([
+        api.configuracion.zonas().catch(() => []),
+        api.configuracion.personal().catch(() => []),
+        api.configuracion.roles().catch(() => []),
+        api.configuracion.turnos.activo().catch(() => null),
+      ]);
       setZonas(z);
       setPersonal(p);
       setRoles(r);
+      setTurnoActivo(t);
+    } finally {
       setLoading(false);
-    });
-  }, [token]);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void cargarDatos();
+  }, [cargarDatos]);
+
+  const handleAbrirTurno = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const nuevo = await api.configuracion.turnos.abrir(Number(montoApertura) || 0);
+      setTurnoActivo(nuevo);
+      setUltimoCorte(null);
+      toast.success('Turno abierto correctamente');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo abrir el turno';
+      toast.error(msg);
+    }
+  };
+
+  const handleCerrarTurno = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!turnoActivo) return;
+    try {
+      const cerrado = await api.configuracion.turnos.cerrar(
+        turnoActivo.id,
+        Number(efectivoContado) || 0,
+      );
+      setTurnoActivo(null);
+      setUltimoCorte(cerrado);
+      setEfectivoContado('');
+      toast.success('Turno cerrado y corte Z generado');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo cerrar el turno';
+      toast.error(msg);
+    }
+  };
 
   const tabs = [
+    { key: 'turnos' as const, label: 'Turno y Caja', icon: Wallet },
     { key: 'zonas' as const, label: 'Zonas y Mesas', icon: MapPin },
     { key: 'personal' as const, label: 'Personal', icon: Users },
     { key: 'roles' as const, label: 'Roles', icon: Shield },
@@ -36,20 +82,22 @@ export default function ConfiguracionPage() {
   return (
     <div style={{ padding: '1.5rem' }}>
       <h1 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '1.5rem' }}>
-        Configuracion
+        Configuración y Turnos
       </h1>
 
-      {/* Tabs */}
-      <div style={{
-        display: 'flex',
-        gap: '0.25rem',
-        marginBottom: '1.5rem',
-        borderBottom: '1px solid var(--border)',
-        paddingBottom: '0',
-      }}>
+      <div
+        style={{
+          display: 'flex',
+          gap: '0.25rem',
+          marginBottom: '1.5rem',
+          borderBottom: '1px solid var(--border)',
+          paddingBottom: '0',
+        }}
+      >
         {tabs.map((t) => (
           <button
             key={t.key}
+            type="button"
             onClick={() => setTab(t.key)}
             style={{
               display: 'flex',
@@ -59,7 +107,6 @@ export default function ConfiguracionPage() {
               fontSize: '0.8125rem',
               fontWeight: tab === t.key ? 600 : 400,
               color: tab === t.key ? 'var(--accent)' : 'var(--text-secondary)',
-              borderBottom: tab === t.key ? '2px solid var(--accent)' : '2px solid transparent',
               background: 'none',
               border: 'none',
               borderBottomWidth: '2px',
@@ -79,18 +126,111 @@ export default function ConfiguracionPage() {
         <div style={{ color: 'var(--text-muted)' }}>Cargando...</div>
       ) : (
         <>
-          {/* Zonas */}
+          {tab === 'turnos' && (
+            <div style={{ display: 'grid', gap: '1rem', maxWidth: '560px' }}>
+              {turnoActivo ? (
+                <div className="card">
+                  <h3 style={{ fontWeight: 600, marginBottom: '0.5rem' }}>
+                    Turno Activo #{turnoActivo.id}
+                  </h3>
+                  <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
+                    Fondo inicial: <strong>{formatMXN(turnoActivo.montoApertura)}</strong>
+                  </p>
+                  <form onSubmit={handleCerrarTurno} style={{ display: 'grid', gap: '0.75rem' }}>
+                    <label style={{ fontSize: '0.8125rem', fontWeight: 500 }}>
+                      Efectivo contado en arqueo ciego (MXN)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      value={efectivoContado}
+                      onChange={(e) => setEfectivoContado(e.target.value)}
+                      placeholder="0.00"
+                      className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm"
+                    />
+                    <button type="submit" className="btn btn-primary">
+                      Cerrar Turno (Corte Z)
+                    </button>
+                  </form>
+                </div>
+              ) : (
+                <div className="card">
+                  <h3 style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Abrir Nuevo Turno</h3>
+                  <form onSubmit={handleAbrirTurno} style={{ display: 'grid', gap: '0.75rem' }}>
+                    <label style={{ fontSize: '0.8125rem', fontWeight: 500 }}>
+                      Fondo inicial de caja (MXN)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      value={montoApertura}
+                      onChange={(e) => setMontoApertura(e.target.value)}
+                      className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm"
+                    />
+                    <button type="submit" className="btn btn-primary">
+                      Abrir Turno
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {ultimoCorte?.desgloseZ && (
+                <div className="card">
+                  <h3 style={{ fontWeight: 600, marginBottom: '0.75rem' }}>
+                    Resumen Corte Z (Turno #{ultimoCorte.id})
+                  </h3>
+                  <div style={{ display: 'grid', gap: '0.375rem', fontSize: '0.875rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Efectivo Teórico:</span>
+                      <strong>{formatMXN(ultimoCorte.desgloseZ.efectivoTeorico)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Efectivo Contado:</span>
+                      <strong>{formatMXN(ultimoCorte.desgloseZ.efectivoContado)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Diferencia:</span>
+                      <strong>{formatMXN(ultimoCorte.desgloseZ.diferencia)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Ventas Efectivo:</span>
+                      <span>{formatMXN(ultimoCorte.desgloseZ.ventasEfectivo)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Ventas Tarjeta:</span>
+                      <span>{formatMXN(ultimoCorte.desgloseZ.ventasTarjeta)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Ventas Transferencia:</span>
+                      <span>{formatMXN(ultimoCorte.desgloseZ.ventasTransferencia)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Propinas:</span>
+                      <span>{formatMXN(ultimoCorte.desgloseZ.propinas)}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {tab === 'zonas' && (
             <div>
               {zonas.map((zona) => (
                 <div key={zona.id} className="card" style={{ marginBottom: '1rem' }}>
                   <h3 style={{ fontWeight: 600, marginBottom: '0.75rem' }}>{zona.nombre}</h3>
-                  <div style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))',
-                    gap: '0.5rem',
-                  }}>
-                    {zona.mesas?.map((mesa: any) => (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    {zona.mesas?.map((mesa) => (
                       <div
                         key={mesa.id}
                         style={{
@@ -102,10 +242,12 @@ export default function ConfiguracionPage() {
                         }}
                       >
                         <div style={{ fontWeight: 600 }}>{mesa.numeroMesa}</div>
-                        <div style={{
-                          fontSize: '0.6875rem',
-                          color: 'var(--text-muted)',
-                        }}>
+                        <div
+                          style={{
+                            fontSize: '0.6875rem',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
                           Cap: {mesa.capacidad}
                         </div>
                       </div>
@@ -116,7 +258,6 @@ export default function ConfiguracionPage() {
             </div>
           )}
 
-          {/* Personal */}
           {tab === 'personal' && (
             <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -141,29 +282,41 @@ export default function ConfiguracionPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {personal.map((p: any) => (
+                  {personal.map((p) => (
                     <tr key={p.id} style={{ borderBottom: '1px solid var(--border)' }}>
                       <td style={{ padding: '0.75rem 1rem', fontSize: '0.875rem', fontWeight: 500 }}>
                         {p.nombreCompleto}
                       </td>
-                      <td style={{ padding: '0.75rem 1rem', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+                      <td
+                        style={{
+                          padding: '0.75rem 1rem',
+                          fontSize: '0.875rem',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
                         {p.username}
                       </td>
                       <td style={{ padding: '0.75rem 1rem' }}>
-                        <span className="badge" style={{
-                          backgroundColor: 'rgba(99, 102, 241, 0.1)',
-                          color: 'var(--accent)',
-                        }}>
+                        <span
+                          className="badge"
+                          style={{
+                            backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                            color: 'var(--accent)',
+                          }}
+                        >
                           {p.rol?.nombre}
                         </span>
                       </td>
                       <td style={{ padding: '0.75rem 1rem' }}>
-                        <span className="badge" style={{
-                          backgroundColor: p.activo
-                            ? 'rgba(34, 197, 94, 0.1)'
-                            : 'rgba(239, 68, 68, 0.1)',
-                          color: p.activo ? 'var(--success)' : 'var(--danger)',
-                        }}>
+                        <span
+                          className="badge"
+                          style={{
+                            backgroundColor: p.activo
+                              ? 'rgba(34, 197, 94, 0.1)'
+                              : 'rgba(239, 68, 68, 0.1)',
+                            color: p.activo ? 'var(--success)' : 'var(--danger)',
+                          }}
+                        >
                           {p.activo ? 'Activo' : 'Inactivo'}
                         </span>
                       </td>
@@ -174,39 +327,47 @@ export default function ConfiguracionPage() {
             </div>
           )}
 
-          {/* Roles */}
           {tab === 'roles' && (
             <div style={{ display: 'grid', gap: '0.75rem' }}>
-              {roles.map((rol: any) => (
+              {roles.map((rol) => (
                 <div key={rol.id} className="card">
-                  <div style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: '0.5rem',
-                  }}>
-                    <span style={{
-                      fontWeight: 600,
-                      textTransform: 'capitalize',
-                      fontSize: '0.9375rem',
-                    }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: '0.5rem',
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontWeight: 600,
+                        textTransform: 'capitalize',
+                        fontSize: '0.9375rem',
+                      }}
+                    >
                       {rol.nombre}
                     </span>
                     {rol.esSistema && (
-                      <span className="badge" style={{
-                        backgroundColor: 'rgba(245, 158, 11, 0.1)',
-                        color: 'var(--warning)',
-                      }}>
+                      <span
+                        className="badge"
+                        style={{
+                          backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                          color: 'var(--warning)',
+                        }}
+                      >
                         Sistema
                       </span>
                     )}
                   </div>
-                  <div style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: '0.375rem',
-                  }}>
-                    {(rol.permisos as string[])?.map((p: string) => (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '0.375rem',
+                    }}
+                  >
+                    {rol.permisos?.map((p) => (
                       <span
                         key={p}
                         style={{

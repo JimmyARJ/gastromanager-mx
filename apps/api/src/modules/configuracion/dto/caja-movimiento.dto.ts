@@ -1,4 +1,4 @@
-﻿import { IsNumber, IsString, Min, IsIn } from 'class-validator';
+import { IsNumber, IsString, Min, IsIn } from 'class-validator';
 
 export class CajaMovimientoDto {
   @IsIn(['INGRESO', 'RETIRO'])

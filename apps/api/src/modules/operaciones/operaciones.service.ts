@@ -1,16 +1,45 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { RealtimeService } from '../realtime/realtime.service';
-import * as bcrypt from 'bcrypt';
-import { CreateOrdenDto, CreatePagoDto } from './dto';
-import { calcularOrden } from './domain/pricing';
-import { Prisma } from '@prisma/client';
+import {
+  CreateOrdenDto,
+  DetalleOrdenItemDto,
+  CreatePagoDto,
+  CancelarOrdenDto,
+  AplicarDescuentoDto,
+} from './dto';
+import { calcularOrden, PricingModificador } from './domain/pricing';
+
 const Decimal = Prisma.Decimal;
+
+interface FolioRow {
+  ultimo: number;
+}
+
+interface OrdenLockRow {
+  id: bigint;
+  estatus: string;
+  mesa_id: number | null;
+  turno_id: number | null;
+  total: Prisma.Decimal;
+}
 
 @Injectable()
 export class OperacionesService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly realtime: RealtimeService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   async findAllMesas() {
     return this.prisma.withTenant(async (tx) => {
@@ -25,75 +54,136 @@ export class OperacionesService {
   async updateMesaEstado(id: number, estado: string) {
     return this.prisma.withTenant(async (tx) => {
       const mesa = await tx.mesa.findUnique({ where: { id } });
-      if (!mesa) throw new NotFoundException('Mesa no encontrada');
+      if (!mesa) throw new NotFoundException('MESA_NO_ENCONTRADA');
       return tx.mesa.update({ where: { id }, data: { estado } });
     });
   }
 
+  private async resolveModificadoresCatalogo(
+    tx: Prisma.TransactionClient,
+    detalles: DetalleOrdenItemDto[],
+  ): Promise<Map<number, PricingModificador>> {
+    const allIds = Array.from(
+      new Set(detalles.flatMap((d) => d.modificadorOpcionIds ?? [])),
+    );
+    if (allIds.length === 0) {
+      return new Map<number, PricingModificador>();
+    }
+
+    const opciones = await tx.modificadorOpcion.findMany({
+      where: { id: { in: allIds }, activa: true },
+    });
+
+    if (opciones.length !== allIds.length) {
+      throw new BadRequestException('MODIFICADOR_NO_DISPONIBLE');
+    }
+
+    return new Map(
+      opciones.map((op) => [
+        op.id,
+        {
+          id: op.id,
+          nombre: op.nombre,
+          precioExtra: op.precioExtra.toFixed(2),
+        },
+      ]),
+    );
+  }
+
+  private parseModificadoresSnapshot(raw: Prisma.JsonValue): PricingModificador[] {
+    if (!Array.isArray(raw)) return [];
+    const result: PricingModificador[] = [];
+    for (const entry of raw) {
+      if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+        const obj = entry as Record<string, Prisma.JsonValue>;
+        const nombre = typeof obj.nombre === 'string' ? obj.nombre : '';
+        const precioExtra =
+          typeof obj.precioExtra === 'string' || typeof obj.precioExtra === 'number'
+            ? obj.precioExtra
+            : 0;
+        result.push({ nombre, precioExtra });
+      }
+    }
+    return result;
+  }
+
   async createOrden(dto: CreateOrdenDto, meseroId: number) {
     return this.prisma.withTenant(async (tx, tenantId) => {
-      // 1. Validar que exista un turno abierto
       const turno = await tx.turno.findFirst({ where: { tenantId, status: 'abierto' } });
       if (!turno) throw new ConflictException('TURNO_NO_ABIERTO');
 
-      // 2. Traer configuraciÃƒÂ³n de impuestos del restaurante
       const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
-      const ivaTasa = (tenant as any)?.ivaTasa || new Decimal(0.16);
+      const ivaTasa = tenant?.ivaTasa ?? new Decimal(0.16);
 
-      // 3. GeneraciÃƒÂ³n AtÃƒÂ³mica de Folio (Evita colisiones en concurrencia masiva)
-      let ultimo = 1;
-      const result: any[] = await tx.$queryRaw`
-        UPDATE folio_counters SET ultimo = ultimo + 1 WHERE tenant_id = ${tenantId}::uuid RETURNING ultimo
+      const folioRows = await tx.$queryRaw<FolioRow[]>`
+        INSERT INTO folio_counters (tenant_id, ultimo)
+        VALUES (${tenantId}::uuid, 1)
+        ON CONFLICT (tenant_id)
+        DO UPDATE SET ultimo = folio_counters.ultimo + 1
+        RETURNING ultimo
       `;
-      if (result.length > 0) {
-        ultimo = result[0].ultimo;
-      } else {
-        await tx.$executeRaw`INSERT INTO folio_counters (tenant_id, ultimo) VALUES (${tenantId}::uuid, 1) ON CONFLICT DO NOTHING`;
-        ultimo = 1;
-      }
+      const ultimo = folioRows[0]?.ultimo ?? 1;
       const folio = `ORD-${ultimo.toString().padStart(6, '0')}`;
 
-      // 4. Validar existencia y disponibilidad real de los productos (confianza 0 en el frontend)
-      const productoIds = dto.detalles.map(d => d.productoId);
-      const productos = await tx.producto.findMany({ where: { id: { in: productoIds }, disponible: true } });
+      const productoIds = Array.from(new Set(dto.detalles.map((d) => d.productoId)));
+      const productos = await tx.producto.findMany({
+        where: { id: { in: productoIds }, disponible: true, deletedAt: null },
+      });
       if (productos.length !== productoIds.length) {
         throw new BadRequestException('PRODUCTO_NO_DISPONIBLE');
       }
-      
-      const productoMap = new Map(productos.map(p => [p.id, p]));
-      const pricingItems = dto.detalles.map(d => ({
-        precioOriginal: productoMap.get(d.productoId)!.precio,
+
+      const modMap = await this.resolveModificadoresCatalogo(tx, dto.detalles);
+      const productoMap = new Map(productos.map((p) => [p.id, p]));
+
+      const detallesConSnapshot = dto.detalles.map((d) => {
+        const prod = productoMap.get(d.productoId)!;
+        const mods = (d.modificadorOpcionIds ?? []).map((id) => modMap.get(id)!);
+        return {
+          productoId: d.productoId,
+          cantidad: d.cantidad,
+          precioUnitario: prod.precio,
+          notas: d.notas ?? null,
+          mods,
+        };
+      });
+
+      const pricingItems = detallesConSnapshot.map((d) => ({
+        precioOriginal: d.precioUnitario,
         cantidad: d.cantidad,
-        modificadores: d.modificadores || []
+        modificadores: d.mods,
       }));
 
-      // 5. Motor MatemÃƒÂ¡tico Puro
       const calc = calcularOrden({ items: pricingItems, ivaIncluido: true, ivaTasa });
 
-      // 6. TransacciÃƒÂ³n final insertando orden y ocupando mesa
       const orden = await tx.orden.create({
         data: {
-          tenantId, 
-          folio, 
-          mesaId: dto.mesaId, 
-          meseroId, 
+          tenantId,
+          folio,
+          mesaId: dto.mesaId,
+          meseroId,
           turnoId: turno.id,
-          numComensales: dto.numComensales || 1, 
+          numComensales: dto.numComensales ?? 1,
           estatus: 'abierta',
-          subtotal: calc.subtotal, 
-          impuestos: calc.impuestos, 
+          subtotal: calc.subtotal,
+          descuento: calc.descuento,
+          impuestos: calc.impuestos,
           total: calc.total,
           detalles: {
-            create: dto.detalles.map(d => ({
+            create: detallesConSnapshot.map((d) => ({
               productoId: d.productoId,
               cantidad: d.cantidad,
-              precioUnitario: productoMap.get(d.productoId)!.precio,
-              notas: d.notas || null,
-              modificadores: d.modificadores || []
-            }))
-          }
+              precioUnitario: d.precioUnitario,
+              notas: d.notas,
+              modificadores: d.mods.map((m) => ({
+                id: m.id ?? null,
+                nombre: m.nombre,
+                precioExtra: String(m.precioExtra),
+              })),
+            })),
+          },
         },
-        include: { detalles: { include: { producto: true } }, mesa: true }
+        include: { detalles: { include: { producto: true } }, mesa: true },
       });
 
       if (dto.mesaId) {
@@ -108,218 +198,413 @@ export class OperacionesService {
     return this.prisma.withTenant(async (tx) => {
       const orden = await tx.orden.findUnique({
         where: { id },
-        include: { detalles: { include: { producto: true } }, pagos: true, mesa: true, mesero: { select: { id: true, nombreCompleto: true } } }
+        include: {
+          detalles: { include: { producto: true } },
+          pagos: true,
+          descuentos: true,
+          mesa: true,
+          mesero: { select: { id: true, nombreCompleto: true } },
+        },
       });
-      if (!orden) throw new NotFoundException('Orden no encontrada');
+      if (!orden) throw new NotFoundException('ORDEN_NO_ENCONTRADA');
       return orden;
     });
   }
 
   async findOrdenesByMesa(mesaId: number) {
     return this.prisma.withTenant(async (tx) => {
-      return tx.orden.findMany({ where: { mesaId, estatus: 'abierta' }, include: { detalles: { include: { producto: true } } }, orderBy: { createdAt: 'desc' } });
+      return tx.orden.findMany({
+        where: { mesaId, estatus: 'abierta' },
+        include: { detalles: { include: { producto: true } }, pagos: true },
+        orderBy: { createdAt: 'desc' },
+      });
     });
   }
 
-  async addDetalleToOrden(ordenId: bigint, detalles: CreateOrdenDto['detalles']) {
+  async addDetalleToOrden(ordenId: bigint, detalles: DetalleOrdenItemDto[]) {
     return this.prisma.withTenant(async (tx, tenantId) => {
-      const orden = await tx.orden.findUnique({ where: { id: ordenId }, include: { detalles: true } });
-      if (!orden) throw new NotFoundException('Orden no encontrada');
+      const orden = await tx.orden.findUnique({
+        where: { id: ordenId },
+        include: { detalles: true, descuentos: true },
+      });
+      if (!orden) throw new NotFoundException('ORDEN_NO_ENCONTRADA');
       if (orden.estatus !== 'abierta') throw new BadRequestException('ORDEN_CERRADA');
 
       const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
-      const ivaTasa = (tenant as any)?.ivaTasa || new Decimal(0.16);
+      const ivaTasa = tenant?.ivaTasa ?? new Decimal(0.16);
 
-      const productoIds = detalles.map(d => d.productoId);
-      const productos = await tx.producto.findMany({ where: { id: { in: productoIds }, disponible: true } });
-      if (productos.length !== productoIds.length) throw new BadRequestException('PRODUCTO_NO_DISPONIBLE');
-      const productoMap = new Map(productos.map(p => [p.id, p]));
+      const productoIds = Array.from(new Set(detalles.map((d) => d.productoId)));
+      const productos = await tx.producto.findMany({
+        where: { id: { in: productoIds }, disponible: true, deletedAt: null },
+      });
+      if (productos.length !== productoIds.length) {
+        throw new BadRequestException('PRODUCTO_NO_DISPONIBLE');
+      }
+
+      const modMap = await this.resolveModificadoresCatalogo(tx, detalles);
+      const productoMap = new Map(productos.map((p) => [p.id, p]));
 
       for (const d of detalles) {
+        const mods = (d.modificadorOpcionIds ?? []).map((id) => modMap.get(id)!);
         await tx.detalleOrden.create({
           data: {
-            ordenId, 
-            productoId: d.productoId, 
+            ordenId,
+            productoId: d.productoId,
             cantidad: d.cantidad,
             precioUnitario: productoMap.get(d.productoId)!.precio,
-            notas: d.notas || null, 
-            modificadores: d.modificadores || []
-          }
+            notas: d.notas ?? null,
+            modificadores: mods.map((m) => ({
+              id: m.id ?? null,
+              nombre: m.nombre,
+              precioExtra: String(m.precioExtra),
+            })),
+          },
         });
       }
 
       const todosDetalles = await tx.detalleOrden.findMany({ where: { ordenId } });
-      const pricingItems = todosDetalles.map(d => ({
-        precioOriginal: d.precioUnitario, cantidad: d.cantidad, modificadores: d.modificadores as any || []
+      const pricingItems = todosDetalles.map((d) => ({
+        precioOriginal: d.precioUnitario,
+        cantidad: d.cantidad,
+        modificadores: this.parseModificadoresSnapshot(d.modificadores),
       }));
-      const calc = calcularOrden({ items: pricingItems, ivaIncluido: true, ivaTasa });
+      const pricingDescuentos = orden.descuentos.map((desc) => ({
+        tipo: desc.tipo,
+        valor: desc.valor,
+      }));
+      const calc = calcularOrden({
+        items: pricingItems,
+        ivaIncluido: true,
+        ivaTasa,
+        descuentos: pricingDescuentos,
+      });
 
       return tx.orden.update({
         where: { id: ordenId },
-        data: { subtotal: calc.subtotal, impuestos: calc.impuestos, total: calc.total },
-        include: { detalles: { include: { producto: true } } }
+        data: {
+          subtotal: calc.subtotal,
+          descuento: calc.descuento,
+          impuestos: calc.impuestos,
+          total: calc.total,
+        },
+        include: { detalles: { include: { producto: true } } },
       });
     });
   }
 
   async cerrarOrden(ordenId: bigint) {
     return this.prisma.withTenant(async (tx) => {
-      // Bloqueo pesimista: Nadie mÃƒÂ¡s puede leer/modificar esta orden hasta que la transacciÃƒÂ³n termine
-      const ordenRows: any[] = await tx.$queryRaw`
-        SELECT id, estatus, mesa_id FROM ordenes WHERE id = ${ordenId} FOR UPDATE
+      const ordenRows = await tx.$queryRaw<OrdenLockRow[]>`
+        SELECT id, estatus, mesa_id, turno_id, total FROM ordenes WHERE id = ${ordenId} FOR UPDATE
       `;
-      if (ordenRows.length === 0) throw new NotFoundException('Orden no encontrada');
-      if (ordenRows[0].estatus === 'cerrada') throw new BadRequestException('La orden ya fue cerrada');
+      if (ordenRows.length === 0) throw new NotFoundException('ORDEN_NO_ENCONTRADA');
+      const locked = ordenRows[0];
+      if (locked.estatus === 'cerrada') throw new BadRequestException('ORDEN_YA_CERRADA');
+      if (locked.estatus === 'cancelada') throw new BadRequestException('ORDEN_CANCELADA');
 
-      const ordenCerrada = await tx.orden.update({ where: { id: ordenId }, data: { estatus: 'cerrada', fechaCierre: new Date() } });
-      if (ordenRows[0].mesa_id) await tx.mesa.update({ where: { id: ordenRows[0].mesa_id }, data: { estado: 'sucia' } });
+      const pagos = await tx.pago.findMany({ where: { ordenId } });
+      const totalPagado = pagos.reduce((acc, p) => acc.plus(p.monto), new Decimal(0));
+      const totalOrden = new Decimal(locked.total);
+
+      if (totalPagado.lessThan(totalOrden)) {
+        throw new BadRequestException('SALDO_PENDIENTE');
+      }
+
+      const ordenCerrada = await tx.orden.update({
+        where: { id: ordenId },
+        data: { estatus: 'cerrada', fechaCierre: new Date() },
+      });
+      if (locked.mesa_id) {
+        await tx.mesa.update({ where: { id: locked.mesa_id }, data: { estado: 'sucia' } });
+      }
       return ordenCerrada;
     });
   }
 
-  async registrarPago(dto: CreatePagoDto) {
+  async registrarPago(dto: CreatePagoDto, userId?: number, headerIdempotencyKey?: string) {
     return this.prisma.withTenant(async (tx, tenantId) => {
-      // 1. Idempotencia: Si llega un pago con una clave que ya procesamos, retornamos el pago previo
-      if (dto.idempotencyKey) {
-        const pagoExistente = await tx.pago.findUnique({ where: { idempotencyKey: dto.idempotencyKey } as any });
+      const idempotencyKey = dto.idempotencyKey ?? headerIdempotencyKey ?? null;
+      if (idempotencyKey) {
+        const pagoExistente = await tx.pago.findUnique({
+          where: { tenantId_idempotencyKey: { tenantId, idempotencyKey } },
+        });
         if (pagoExistente) return pagoExistente;
       }
 
-      // 2. Bloqueo de orden: Evitar pagos simultÃƒÂ¡neos sobre la misma orden
-      const ordenRows: any[] = await tx.$queryRaw`
-        SELECT id, estatus FROM ordenes WHERE id = ${BigInt(dto.ordenId)} FOR UPDATE
+      const ordenId = BigInt(dto.ordenId);
+      const ordenRows = await tx.$queryRaw<OrdenLockRow[]>`
+        SELECT id, estatus, mesa_id, turno_id, total FROM ordenes WHERE id = ${ordenId} FOR UPDATE
       `;
-      if (ordenRows.length === 0) throw new NotFoundException('Orden no encontrada');
-      if (ordenRows[0].estatus === 'cerrada') throw new BadRequestException('No se pueden registrar pagos en una orden cerrada');
+      if (ordenRows.length === 0) throw new NotFoundException('ORDEN_NO_ENCONTRADA');
+      const locked = ordenRows[0];
+      if (locked.estatus !== 'abierta') {
+        throw new BadRequestException('ORDEN_CERRADA');
+      }
 
-      const pago = await tx.pago.create({ data: {
-          tenantId, 
-          ordenId: BigInt(dto.ordenId), 
-          monto: dto.monto,
-          metodoPago: dto.metodoPago, 
-          referencia: dto.referencia || null,
-          idempotencyKey: dto.idempotencyKey || null
-        } as any });
+      const pagosPrevios = await tx.pago.findMany({ where: { ordenId } });
+      const pagadoAcumulado = pagosPrevios.reduce((acc, p) => acc.plus(p.monto), new Decimal(0));
+      const saldoPendiente = new Decimal(locked.total).minus(pagadoAcumulado);
+      const montoNuevo = new Decimal(dto.monto);
+
+      if (montoNuevo.greaterThan(saldoPendiente)) {
+        throw new BadRequestException('MONTO_EXCEDE_SALDO');
+      }
+
+      const pago = await tx.pago.create({
+        data: {
+          tenantId,
+          ordenId,
+          turnoId: locked.turno_id,
+          createdBy: userId ?? null,
+          monto: montoNuevo,
+          metodoPago: dto.metodoPago,
+          referencia: dto.referencia ?? null,
+          idempotencyKey,
+        },
+      });
 
       if (dto.propinaMonto && dto.propinaMonto > 0) {
         const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
         await tx.propina.create({
           data: {
-            tenantId, 
-            ordenId: BigInt(dto.ordenId), 
-            pagoId: pago.id, 
-            montoTotal: dto.propinaMonto,
-            modoCalculo: 'manual', 
-            configSnapshot: tenant?.configPropinas || {}
-          }
+            tenantId,
+            ordenId,
+            pagoId: pago.id,
+            montoTotal: new Decimal(dto.propinaMonto),
+            modoCalculo: 'manual',
+            configSnapshot: tenant?.configPropinas ?? {},
+          },
         });
       }
       return pago;
     });
   }
 
-  async enviarCocina(ordenId: bigint | number) {
-    return this.prisma.withTenant(async (tx, tenantId) => {
-      const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
+  async enviarCocina(ordenId: bigint | string) {
+    const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
+    const outcome = await this.prisma.withTenant(async (tx, tenantId) => {
       const orden = await tx.orden.findUnique({
         where: { id },
-        include: { detalles: true }
+        include: { detalles: true },
       });
       if (!orden || orden.estatus === 'cerrada' || orden.estatus === 'cancelada') {
-        throw new ConflictException('Orden inválida para enviar a cocina');
+        throw new ConflictException('ORDEN_INVALIDA_COCINA');
       }
 
-      // Buscar items no enviados
-      const pendientes = orden.detalles.filter(d => !d.horaEnviado);
-      if (pendientes.length === 0) return { message: 'No hay items pendientes de enviar', count: 0 };
+      const pendientes = orden.detalles.filter((d) => !d.horaEnviado);
+      if (pendientes.length === 0) {
+        return { emitted: false as const, tenantId, count: 0, ronda: 0 };
+      }
 
-      // Calcular ronda max
-      const enviados = orden.detalles.filter(d => !!d.horaEnviado);
-      const maxRonda = enviados.length > 0 ? Math.max(...enviados.map(d => (d as any).ronda)) : 0;
+      const enviados = orden.detalles.filter((d) => Boolean(d.horaEnviado));
+      const maxRonda = enviados.length > 0 ? Math.max(...enviados.map((d) => d.ronda)) : 0;
       const nuevaRonda = maxRonda + 1;
 
-      // Actualizar a enviados
       const result = await tx.detalleOrden.updateMany({
         where: { ordenId: id, horaEnviado: null },
-        data: { horaEnviado: new Date(), ronda: nuevaRonda, estado: 'PENDIENTE' } as any
+        data: {
+          enviadoACocina: true,
+          horaEnviado: new Date(),
+          ronda: nuevaRonda,
+          estado: 'PENDIENTE',
+        },
       });
 
-      this.realtime.emit(tenantId, 'NUEVA_COMANDA', { ordenId: id.toString(), ronda: nuevaRonda });
-      return { message: 'Orden enviada a cocina', itemsEnviados: result.count, ronda: nuevaRonda };
+      return { emitted: true as const, tenantId, count: result.count, ronda: nuevaRonda };
     });
+
+    if (!outcome.emitted) {
+      return { message: 'No hay items pendientes de enviar', count: 0 };
+    }
+
+    // Emitir SSE estrictamente DESPUÉS del commit de la transacción
+    this.realtime.emit(outcome.tenantId, 'NUEVA_COMANDA', {
+      ordenId: id.toString(),
+      ronda: outcome.ronda,
+    });
+    return {
+      message: 'Orden enviada a cocina',
+      itemsEnviados: outcome.count,
+      ronda: outcome.ronda,
+    };
   }
 
-  private async validarAutorizacion(tx: any, userId: number, pin: string | undefined, permisoRequerido: string): Promise<number> {
-    const user = await tx.personal.findUnique({ where: { id: userId }, include: { rol: true } });
-    if (!user) throw new ForbiddenException('Usuario no encontrado');
-    
-    const tienePermiso = user.rol.permisos.includes('*') || user.rol.permisos.includes(permisoRequerido) || user.rol.permisos.includes(permisoRequerido.split(':')[0] + ':*');
-    if (tienePermiso) return user.id;
+  private tienePermisoEnLista(permisosJson: Prisma.JsonValue, permisoRequerido: string): boolean {
+    if (!Array.isArray(permisosJson)) return false;
+    const perms = permisosJson.filter((p): p is string => typeof p === 'string');
+    const prefix = `${permisoRequerido.split(':')[0]}:*`;
+    return perms.includes('*') || perms.includes(permisoRequerido) || perms.includes(prefix);
+  }
 
-    if (!pin) throw new ForbiddenException('Se requiere PIN de supervisor');
-    
+  private async validarAutorizacion(
+    tx: Prisma.TransactionClient,
+    userId: number,
+    pin: string | undefined,
+    permisoRequerido: string,
+  ): Promise<number> {
+    const user = await tx.personal.findUnique({ where: { id: userId }, include: { rol: true } });
+    if (!user) throw new ForbiddenException('USUARIO_NO_ENCONTRADO');
+
+    if (this.tienePermisoEnLista(user.rol.permisos, permisoRequerido)) {
+      return user.id;
+    }
+
+    if (!pin) throw new ForbiddenException('PIN_SUPERVISOR_REQUERIDO');
+
+    const ahora = new Date();
     const supervisores = await tx.personal.findMany({
-      where: { activo: true, pinAcceso: { not: null } },
-      include: { rol: true }
+      where: {
+        activo: true,
+        deletedAt: null,
+        pinAcceso: { not: null },
+        OR: [{ bloqueadoHasta: null }, { bloqueadoHasta: { lte: ahora } }],
+      },
+      include: { rol: true },
     });
 
     for (const sup of supervisores) {
-      const supTienePermiso = sup.rol.permisos.includes('*') || sup.rol.permisos.includes(permisoRequerido) || sup.rol.permisos.includes(permisoRequerido.split(':')[0] + ':*');
-      if (supTienePermiso) {
+      if (sup.pinAcceso && this.tienePermisoEnLista(sup.rol.permisos, permisoRequerido)) {
         const isValid = await bcrypt.compare(pin, sup.pinAcceso);
-        if (isValid) return sup.id;
+        if (isValid) {
+          if (sup.intentosFallidos > 0 || sup.bloqueadoHasta) {
+            await tx.personal.update({
+              where: { id: sup.id },
+              data: { intentosFallidos: 0, bloqueadoHasta: null },
+            });
+          }
+          return sup.id;
+        }
       }
     }
-    throw new ForbiddenException('PIN inválido o supervisor sin permisos');
+
+    throw new ForbiddenException('PIN_SUPERVISOR_INVALIDO');
   }
 
-  async cancelarOrden(ordenId: bigint | number, dto: any, userId: number) {
-    return this.prisma.withTenant(async (tx) => {
-      const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
+  async cancelarOrden(ordenId: bigint | string, dto: CancelarOrdenDto, userId: number) {
+    const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
+    const outcome = await this.prisma.withTenant(async (tx, tenantId) => {
       const orden = await tx.orden.findUnique({ where: { id } });
       if (!orden || orden.estatus === 'cerrada' || orden.estatus === 'cancelada') {
-        throw new ConflictException('Orden no válida para cancelar');
+        throw new ConflictException('ORDEN_NO_CANCELABLE');
       }
 
-      const autorizadorId = await this.validarAutorizacion(tx, userId, dto.pinSupervisor, 'ordenes:cancelar');
-      
+      const pagosCount = await tx.pago.count({ where: { ordenId: id } });
+      if (pagosCount > 0) {
+        throw new ConflictException('ORDEN_CON_PAGOS');
+      }
+
+      const autorizadorId = await this.validarAutorizacion(
+        tx,
+        userId,
+        dto.pinSupervisor,
+        'ordenes:cancelar',
+      );
+
       const res = await tx.orden.update({
         where: { id },
-        data: { estatus: 'cancelada' }
+        data: {
+          estatus: 'cancelada',
+          canceladaPor: autorizadorId,
+          motivoCancelacion: dto.motivo,
+        },
       });
-      
+
       if (orden.mesaId) {
         await tx.mesa.update({ where: { id: orden.mesaId }, data: { estado: 'disponible' } });
       }
 
-      await this.audit.record(autorizadorId, 'CANCELAR_ORDEN', 'ordenes', id.toString(), null, { motivo: dto.motivo, solicitadoPor: userId });
-      return res;
+      return { res, autorizadorId, tenantId };
     });
+
+    await this.audit.record(
+      outcome.autorizadorId,
+      'CANCELAR_ORDEN',
+      'ordenes',
+      id.toString(),
+      null,
+      { motivo: dto.motivo, solicitadoPor: userId },
+      outcome.tenantId,
+    );
+    return outcome.res;
   }
 
-  async aplicarDescuento(ordenId: bigint | number, dto: any, userId: number) {
-    return this.prisma.withTenant(async (tx, tenantId) => {
-      const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
-      const orden = await tx.orden.findUnique({ where: { id } });
+  async aplicarDescuento(ordenId: bigint | string, dto: AplicarDescuentoDto, userId: number) {
+    const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
+    const outcome = await this.prisma.withTenant(async (tx, tenantId) => {
+      const orden = await tx.orden.findUnique({
+        where: { id },
+        include: { detalles: true, descuentos: true },
+      });
       if (!orden || orden.estatus === 'cerrada' || orden.estatus === 'cancelada') {
-        throw new ConflictException('Orden no válida para descuento');
+        throw new ConflictException('ORDEN_INVALIDA_DESCUENTO');
       }
 
-      const autorizadorId = await this.validarAutorizacion(tx, userId, dto.pinSupervisor, 'descuentos:autorizar');
-      
-      const res = await tx.descuento.create({
+      const autorizadorId = await this.validarAutorizacion(
+        tx,
+        userId,
+        dto.pinSupervisor,
+        'descuentos:autorizar',
+      );
+
+      const descuentoCreado = await tx.descuento.create({
         data: {
           tenantId,
           ordenId: id,
           tipo: dto.tipo,
-          valor: dto.valor,
+          valor: new Decimal(dto.valor),
           motivo: dto.motivo,
-          autorizadoPor: autorizadorId
-        }
+          autorizadoPor: autorizadorId,
+        },
       });
 
-      await this.audit.record(autorizadorId, 'DESCUENTO', 'ordenes', id.toString(), null, { tipo: dto.tipo, valor: dto.valor, motivo: dto.motivo, solicitadoPor: userId });
-      return res;
+      const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
+      const ivaTasa = tenant?.ivaTasa ?? new Decimal(0.16);
+
+      const pricingItems = orden.detalles.map((d) => ({
+        precioOriginal: d.precioUnitario,
+        cantidad: d.cantidad,
+        modificadores: this.parseModificadoresSnapshot(d.modificadores),
+      }));
+
+      const todosDescuentos = [
+        ...orden.descuentos.map((desc) => ({ tipo: desc.tipo, valor: desc.valor })),
+        { tipo: descuentoCreado.tipo, valor: descuentoCreado.valor },
+      ];
+
+      const calc = calcularOrden({
+        items: pricingItems,
+        ivaIncluido: true,
+        ivaTasa,
+        descuentos: todosDescuentos,
+      });
+
+      await tx.orden.update({
+        where: { id },
+        data: {
+          subtotal: calc.subtotal,
+          descuento: calc.descuento,
+          impuestos: calc.impuestos,
+          total: calc.total,
+        },
+      });
+
+      return { descuentoCreado, autorizadorId, tenantId };
     });
+
+    await this.audit.record(
+      outcome.autorizadorId,
+      'DESCUENTO',
+      'ordenes',
+      id.toString(),
+      null,
+      {
+        tipo: dto.tipo,
+        valor: dto.valor,
+        motivo: dto.motivo,
+        solicitadoPor: userId,
+      },
+      outcome.tenantId,
+    );
+    return outcome.descuentoCreado;
   }
 }

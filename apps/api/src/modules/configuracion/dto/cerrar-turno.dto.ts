@@ -1,4 +1,4 @@
-﻿import { IsNumber, IsOptional, IsBoolean, IsString, Min } from 'class-validator';
+import { IsNumber, IsOptional, IsBoolean, IsString, Min } from 'class-validator';
 
 export class CerrarTurnoDto {
   @IsNumber()

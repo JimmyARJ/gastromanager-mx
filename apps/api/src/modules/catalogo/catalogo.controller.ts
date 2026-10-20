@@ -1,73 +1,87 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, ParseIntPipe, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  ParseIntPipe,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { CatalogoService } from './catalogo.service';
 import { CreateCategoriaDto, CreateProductoDto, CreateModificadorGrupoDto } from './dto';
 import { AuthGuard } from '../auth/auth.guard';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 
-// Protegemos todas las rutas de este controlador con AuthGuard
 @UseGuards(AuthGuard)
 @Controller('catalogo')
 export class CatalogoController {
   constructor(private readonly catalogoService: CatalogoService) {}
 
-  // --- CATEGORÍAS ---
-
-  // Endpoint para crear una categoría (ej. Bebidas, Postres)
+  @RequirePermissions('catalogo:editar')
   @Post('categorias')
   createCategoria(@Body() createCategoriaDto: CreateCategoriaDto) {
     return this.catalogoService.createCategoria(createCategoriaDto);
   }
 
-  // Endpoint para listar todas las categorías del restaurante
+  @RequirePermissions('catalogo:ver')
   @Get('categorias')
   findAllCategorias() {
     return this.catalogoService.findAllCategorias();
   }
 
+  @RequirePermissions('catalogo:editar')
   @Patch('categorias/:id')
-  updateCategoria(@Param('id', ParseIntPipe) id: number, @Body() updateCategoriaDto: CreateCategoriaDto) {
+  updateCategoria(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateCategoriaDto: CreateCategoriaDto,
+  ) {
     return this.catalogoService.updateCategoria(id, updateCategoriaDto);
   }
 
+  @RequirePermissions('catalogo:editar')
   @Delete('categorias/:id')
   deleteCategoria(@Param('id', ParseIntPipe) id: number) {
     return this.catalogoService.deleteCategoria(id);
   }
 
-  // --- PRODUCTOS ---
-
-  // Endpoint para crear un producto en el menú
+  @RequirePermissions('catalogo:editar')
   @Post('productos')
   createProducto(@Body() createProductoDto: CreateProductoDto) {
     return this.catalogoService.createProducto(createProductoDto);
   }
 
-  // Endpoint para listar productos. Puede recibir categoriaId como query para filtrar.
+  @RequirePermissions('catalogo:ver')
   @Get('productos')
   findAllProductos(@Query('categoriaId') categoriaId?: string) {
     const id = categoriaId ? parseInt(categoriaId, 10) : undefined;
     return this.catalogoService.findAllProductos(id);
   }
 
+  @RequirePermissions('catalogo:editar')
   @Patch('productos/:id')
-  updateProducto(@Param('id', ParseIntPipe) id: number, @Body() updateProductoDto: Partial<CreateProductoDto>) {
+  updateProducto(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateProductoDto: Partial<CreateProductoDto>,
+  ) {
     return this.catalogoService.updateProducto(id, updateProductoDto);
   }
 
-  // Endpoint rápido para activar/desactivar un producto (ej. cuando se acaba el stock)
+  @RequirePermissions('catalogo:editar')
   @Patch('productos/:id/toggle')
   toggleDisponible(@Param('id', ParseIntPipe) id: number) {
     return this.catalogoService.toggleDisponible(id);
   }
 
-  // --- MODIFICADORES ---
-
-  // Endpoint para crear un grupo de modificadores con sus opciones
+  @RequirePermissions('catalogo:editar')
   @Post('modificadores')
   createModificadorGrupo(@Body() createModificadorGrupoDto: CreateModificadorGrupoDto) {
     return this.catalogoService.createModificadorGrupo(createModificadorGrupoDto);
   }
 
-  // Endpoint para listar todos los modificadores disponibles
+  @RequirePermissions('catalogo:ver')
   @Get('modificadores')
   findAllModificadorGrupos() {
     return this.catalogoService.findAllModificadorGrupos();

@@ -1,35 +1,46 @@
 import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common';
+import { Request, Response } from 'express';
 import { ClsService } from 'nestjs-cls';
 import { randomUUID } from 'crypto';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
-  constructor(private cls: ClsService) {}
+  constructor(private readonly cls: ClsService) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
-    const response = ctx.getResponse();
-    const request = ctx.getRequest();
+    const response = ctx.getResponse<Response>();
+    const request = ctx.getRequest<Request>();
 
-    const status = exception instanceof HttpException 
-      ? exception.getStatus() 
-      : HttpStatus.INTERNAL_SERVER_ERROR;
+    const status =
+      exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    const errorResponse = exception instanceof HttpException 
-      ? exception.getResponse() 
-      : { message: 'Internal Server Error' };
+    const errorResponse =
+      exception instanceof HttpException
+        ? exception.getResponse()
+        : { message: 'Error interno del servidor' };
 
-    let message = typeof errorResponse === 'string' ? errorResponse : (errorResponse as any).message;
+    let message: string | string[] = 'Error interno del servidor';
+    if (typeof errorResponse === 'string') {
+      message = errorResponse;
+    } else if (
+      errorResponse &&
+      typeof errorResponse === 'object' &&
+      'message' in errorResponse
+    ) {
+      const rawMessage = (errorResponse as { message: unknown }).message;
+      if (typeof rawMessage === 'string' || Array.isArray(rawMessage)) {
+        message = rawMessage as string | string[];
+      }
+    }
 
-    // Obtener requestId del CLS o generarlo
-    let requestId = this.cls.get('REQUEST_ID');
+    let requestId = this.cls.get<string>('REQUEST_ID');
     if (!requestId) {
       requestId = randomUUID();
       this.cls.set('REQUEST_ID', requestId);
     }
 
-    // Redactar información confidencial del log
-    const tenantId = this.cls.get('TENANT_ID') || 'NoTenant';
+    const tenantId = this.cls.get<string>('TENANT_ID') || 'NoTenant';
     const logData = {
       tenantId,
       requestId,
@@ -38,10 +49,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       status,
       message,
     };
-    
-    // Log estructurado nativo (reemplazo ligero de nestjs-pino)
+
     if (status >= 500) {
-      console.error(JSON.stringify({ level: 'error', ...logData, stack: (exception as any).stack }));
+      const stack = exception instanceof Error ? exception.stack : undefined;
+      console.error(JSON.stringify({ level: 'error', ...logData, stack }));
     } else {
       console.info(JSON.stringify({ level: 'warn', ...logData }));
     }

@@ -10,6 +10,7 @@ import { ConfiguracionModule } from './modules/configuracion/configuracion.modul
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { CocinaModule } from './modules/cocina/cocina.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { HealthModule } from './modules/health/health.module';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
@@ -25,6 +26,7 @@ import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
       middleware: { mount: true }, // Se eliminÃƒÆ’Ã‚Â³ la inyecciÃƒÆ’Ã‚Â³n insegura por header
     }),
     PrismaModule,
+    HealthModule,
     AuthModule,
     CatalogoModule,
     OperacionesModule,

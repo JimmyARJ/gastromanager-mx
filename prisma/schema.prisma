@@ -61,8 +61,9 @@ model Tenant {
   // Porque cada restaurante configura sus propinas de forma diferente.
   // JSONB nos permite guardar un objeto flexible sin crear 10 columnas
   // que la mayoría estarían vacías. PostgreSQL puede indexar y consultar JSONB.
-  configPropinas Json  @default("{\"modo\": \"mesero_100\"}") @map("config_propinas")
-  configFiscal   Json? @map("config_fiscal")
+  configPropinas Json     @default("{\"modo\": \"mesero_100\"}") @map("config_propinas")
+  configFiscal   Json?    @map("config_fiscal")
+  ivaTasa        Decimal  @default(0.16) @map("iva_tasa") @db.Decimal(5, 4)
 
   maxMesas    Int       @default(10) @map("max_mesas")
   maxPersonal Int       @default(5) @map("max_personal")
@@ -96,8 +97,17 @@ model Tenant {
   auditLogs       AuditLog[]
   refreshTokens   RefreshToken[]
   cajaMovimientos CajaMovimiento[]
+  folioCounter    FolioCounter?
 
   @@map("tenants")
+}
+
+model FolioCounter {
+  tenantId String @id @map("tenant_id") @db.Uuid
+  ultimo   Int    @default(0)
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("folio_counters")
 }
 
 /// Suscripciones del SaaS — cómo monetizas.
@@ -468,6 +478,7 @@ model Orden {
 
   @@index([tenantId, estatus, fechaApertura(sort: Desc)])
   @@index([mesaId, estatus])
+  @@unique([tenantId, folio])
   @@map("ordenes")
 }
 
@@ -492,9 +503,12 @@ model DetalleOrden {
   estado         String    @default("pendiente") @db.VarChar(20)
   comensalNum    Int       @default(1) @map("comensal_num")
   enviadoACocina Boolean   @default(false) @map("enviado_a_cocina")
-  horaEnviado    DateTime? @map("hora_enviado") @db.Timestamptz()
-  horaListo      DateTime? @map("hora_listo") @db.Timestamptz()
-  canceladoPor   Int?      @map("cancelado_por")
+  horaEnviado       DateTime? @map("hora_enviado") @db.Timestamptz()
+  horaListo         DateTime? @map("hora_listo") @db.Timestamptz()
+  horaInicio        DateTime? @map("hora_inicio") @db.Timestamptz()
+  tiempoPreparacion Int?      @map("tiempo_preparacion")
+  ronda             Int       @default(0)
+  canceladoPor      Int?      @map("cancelado_por")
   motivoCancel   String?   @map("motivo_cancel") @db.VarChar(255)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz()
 
@@ -518,10 +532,11 @@ model Pago {
   ordenId    BigInt   @map("orden_id")
   metodoPago String   @map("metodo_pago") @db.VarChar(50)
   monto      Decimal  @db.Decimal(10, 2)
-  referencia String?  @db.VarChar(100) // ref. de terminal bancaria
-  turnoId    Int?     @map("turno_id")
-  createdBy  Int?     @map("created_by")
-  fechaPago  DateTime @default(now()) @map("fecha_pago") @db.Timestamptz()
+  referencia     String?  @db.VarChar(100) // ref. de terminal bancaria
+  idempotencyKey String?  @map("idempotency_key") @db.VarChar(100)
+  turnoId        Int?     @map("turno_id")
+  createdBy      Int?     @map("created_by")
+  fechaPago      DateTime @default(now()) @map("fecha_pago") @db.Timestamptz()
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id])
   orden    Orden     @relation(fields: [ordenId], references: [id])
@@ -530,6 +545,7 @@ model Pago {
 
   propinas Propina[]
 
+  @@unique([tenantId, idempotencyKey])
   @@index([ordenId])
   @@map("pagos")
 }

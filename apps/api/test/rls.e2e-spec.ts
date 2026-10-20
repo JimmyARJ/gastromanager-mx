@@ -19,14 +19,14 @@ describe('Pruebas Base: Seguridad RLS y Aislamiento (e2e)', () => {
 
   describe('1. RLS Meta-Test: Todas las tablas con tenant_id deben estar protegidas', () => {
     it('Debe tener RLS activo y FORZADO en cada tabla aplicable', async () => {
-      const tablesWithTenantId: any[] = await prisma.$queryRaw`
+      const tablesWithTenantId = await prisma.$queryRaw<Array<{ table_name: string }>>`
         SELECT table_name 
         FROM information_schema.columns 
         WHERE column_name = 'tenant_id' AND table_schema = 'public'
       `;
 
       for (const t of tablesWithTenantId) {
-        const pgClass: any[] = await prisma.$queryRawUnsafe(`
+        const pgClass = await prisma.$queryRawUnsafe<Array<{ rls: boolean; forzado: boolean }>>(`
           SELECT relrowsecurity as rls, relforcerowsecurity as forzado
           FROM pg_class
           WHERE relname = '${t.table_name}'
@@ -35,8 +35,8 @@ describe('Pruebas Base: Seguridad RLS y Aislamiento (e2e)', () => {
         expect(pgClass[0].rls).toBe(true);
         expect(pgClass[0].forzado).toBe(true);
 
-        const policies: any[] = await prisma.$queryRawUnsafe(`
-          SELECT * FROM pg_policies WHERE tablename = '${t.table_name}'
+        const policies = await prisma.$queryRawUnsafe<Array<{ policyname: string }>>(`
+          SELECT policyname FROM pg_policies WHERE tablename = '${t.table_name}'
         `);
         expect(policies.length).toBeGreaterThan(0);
       }
@@ -45,7 +45,7 @@ describe('Pruebas Base: Seguridad RLS y Aislamiento (e2e)', () => {
 
   describe('2. Aislamiento de Seguridad', () => {
     it('El arranque falla si el rol de la app (app_user) puede saltarse RLS', async () => {
-      const roles: any[] = await prisma.$queryRaw`
+      const roles = await prisma.$queryRaw<Array<{ rolname: string; rolbypassrls: boolean }>>`
         SELECT rolname, rolbypassrls FROM pg_roles WHERE rolname = 'app_user'
       `;
       expect(roles.length).toBe(1);
@@ -67,7 +67,11 @@ describe('Pruebas Base: Seguridad RLS y Aislamiento (e2e)', () => {
         .post('/auth/register')
         .send(payload);
       expect(response.status).toBe(201);
-      expect(response.body.token).toBeDefined();
+      const rawCookies = response.headers['set-cookie'];
+      const cookies = Array.isArray(rawCookies) ? rawCookies : rawCookies ? [rawCookies] : [];
+      expect(cookies.some((c: string) => c.startsWith('access_token=') && c.includes('HttpOnly'))).toBe(true);
+      expect(cookies.some((c: string) => c.startsWith('refresh_token=') && c.includes('HttpOnly'))).toBe(true);
+      expect(response.body.token).toBeUndefined();
       expect(response.body.tenant.slug).toBe(payload.slug);
     });
   });

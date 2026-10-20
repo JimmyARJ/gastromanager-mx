@@ -16,7 +16,7 @@ export class HealthController {
   @Get('ready')
   async checkReadiness() {
     try {
-      await this.prisma.$queryRaw\SELECT 1\;
+      await this.prisma.$queryRaw`SELECT 1`;
       return { status: 'READY', db: 'Connected' };
     } catch (e) {
       throw new ServiceUnavailableException('Database not ready');

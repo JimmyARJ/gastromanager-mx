@@ -1,6 +1,3 @@
-// ─────────────────────────────────────────────────
-// catalogo.service.ts — Gestión del menú
-// ─────────────────────────────────────────────────
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateCategoriaDto, CreateProductoDto, CreateModificadorGrupoDto } from './dto';
@@ -9,13 +6,11 @@ import { CreateCategoriaDto, CreateProductoDto, CreateModificadorGrupoDto } from
 export class CatalogoService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // ═══════════════════ CATEGORÍAS ═══════════════════
-
   async createCategoria(dto: CreateCategoriaDto) {
     return this.prisma.withTenant(async (tx, tenantId) => {
       return tx.categoria.create({
         data: {
-          tenantId, // se inyecta por RLS
+          tenantId,
           nombre: dto.nombre,
           orden: dto.orden ?? 0,
           color: dto.color,
@@ -26,7 +21,7 @@ export class CatalogoService {
   }
 
   async findAllCategorias() {
-    return this.prisma.withTenant(async (tx, tenantId) => {
+    return this.prisma.withTenant(async (tx) => {
       return tx.categoria.findMany({
         where: { activa: true, deletedAt: null },
         orderBy: { orden: 'asc' },
@@ -36,7 +31,7 @@ export class CatalogoService {
   }
 
   async updateCategoria(id: number, dto: Partial<CreateCategoriaDto>) {
-    return this.prisma.withTenant(async (tx, tenantId) => {
+    return this.prisma.withTenant(async (tx) => {
       return tx.categoria.update({
         where: { id },
         data: dto,
@@ -45,7 +40,7 @@ export class CatalogoService {
   }
 
   async deleteCategoria(id: number) {
-    return this.prisma.withTenant(async (tx, tenantId) => {
+    return this.prisma.withTenant(async (tx) => {
       return tx.categoria.update({
         where: { id },
         data: { deletedAt: new Date() },
@@ -53,13 +48,11 @@ export class CatalogoService {
     });
   }
 
-  // ═══════════════════ PRODUCTOS ═══════════════════
-
   async createProducto(dto: CreateProductoDto) {
     return this.prisma.withTenant(async (tx, tenantId) => {
       const producto = await tx.producto.create({
         data: {
-          tenantId, // se inyecta por RLS
+          tenantId,
           nombre: dto.nombre,
           descripcion: dto.descripcion,
           precio: dto.precio,
@@ -68,7 +61,6 @@ export class CatalogoService {
         },
       });
 
-      // Vincular modificadores si se proporcionaron
       if (dto.modificadorGrupoIds?.length) {
         await tx.productoModificador.createMany({
           data: dto.modificadorGrupoIds.map((grupoId) => ({
@@ -86,7 +78,7 @@ export class CatalogoService {
   }
 
   async findAllProductos(categoriaId?: number) {
-    return this.prisma.withTenant(async (tx, tenantId) => {
+    return this.prisma.withTenant(async (tx) => {
       return tx.producto.findMany({
         where: {
           disponible: true,
@@ -107,16 +99,16 @@ export class CatalogoService {
   }
 
   async updateProducto(id: number, dto: Partial<CreateProductoDto>) {
-    return this.prisma.withTenant(async (tx, tenantId) => {
-      const { modificadorGrupoIds, ...data } = dto as any;
+    return this.prisma.withTenant(async (tx) => {
+      const { modificadorGrupoIds: _ignored, ...data } = dto;
       return tx.producto.update({ where: { id }, data });
     });
   }
 
   async toggleDisponible(id: number) {
-    return this.prisma.withTenant(async (tx, tenantId) => {
+    return this.prisma.withTenant(async (tx) => {
       const producto = await tx.producto.findUnique({ where: { id } });
-      if (!producto) throw new NotFoundException('Producto no encontrado');
+      if (!producto) throw new NotFoundException('PRODUCTO_NO_ENCONTRADO');
       return tx.producto.update({
         where: { id },
         data: { disponible: !producto.disponible },
@@ -124,13 +116,11 @@ export class CatalogoService {
     });
   }
 
-  // ═══════════════════ MODIFICADORES ═══════════════════
-
   async createModificadorGrupo(dto: CreateModificadorGrupoDto) {
     return this.prisma.withTenant(async (tx, tenantId) => {
       return tx.modificadorGrupo.create({
         data: {
-          tenantId, // se inyecta por RLS
+          tenantId,
           nombre: dto.nombre,
           seleccionMin: dto.seleccionMin ?? 0,
           seleccionMax: dto.seleccionMax ?? 1,
@@ -148,11 +138,10 @@ export class CatalogoService {
   }
 
   async findAllModificadorGrupos() {
-    return this.prisma.withTenant(async (tx, tenantId) => {
+    return this.prisma.withTenant(async (tx) => {
       return tx.modificadorGrupo.findMany({
         include: { opciones: { where: { activa: true }, orderBy: { orden: 'asc' } } },
       });
     });
   }
 }
-

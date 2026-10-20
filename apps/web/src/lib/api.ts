@@ -1,10 +1,228 @@
-// lib/api.ts — Cliente HTTP con Credenciales y CSRF
+const API_URL = '/api';
 
-const API_URL = '/api'; // Gracias a los rewrites, todo pasa por el mismo dominio
+export interface AuthUser {
+  id?: string;
+  sub?: string;
+  tenantId?: string;
+  nombreCompleto: string;
+  username: string;
+  rol: string;
+  rolId: number;
+}
+
+export interface TenantInfo {
+  id: string;
+  nombre: string;
+  slug: string;
+}
+
+export interface AuthSessionResponse {
+  tenant?: TenantInfo;
+  user: AuthUser;
+}
+
+export interface Categoria {
+  id: number;
+  nombre: string;
+  color: string | null;
+  orden?: number;
+  _count?: { productos: number };
+}
+
+export interface ModificadorOpcion {
+  id: number;
+  nombre: string;
+  precioExtra: string;
+}
+
+export interface ModificadorGrupo {
+  id: number;
+  nombre: string;
+  seleccionMin: number;
+  seleccionMax: number;
+  opciones: ModificadorOpcion[];
+}
+
+export interface Producto {
+  id: number;
+  nombre: string;
+  descripcion?: string | null;
+  precio: string;
+  categoriaId: number;
+  disponible: boolean;
+}
+
+export interface Zona {
+  id: number;
+  nombre: string;
+  mesas?: Mesa[];
+}
+
+export interface Mesa {
+  id: number;
+  numeroMesa: string;
+  capacidad?: number;
+  estado: 'disponible' | 'ocupada' | 'reservada' | 'sucia' | string;
+  zona?: { id?: number; nombre: string };
+}
+
+export interface DetalleOrdenModificadorSnapshot {
+  opcionId: number;
+  nombre: string;
+  precioExtra: string;
+}
+
+export interface DetalleOrdenItem {
+  id: string;
+  productoId: number;
+  cantidad: number;
+  precioUnitario: string;
+  notas?: string | null;
+  estadoCocina: 'pendiente' | 'preparando' | 'listo' | 'entregado' | 'cancelado' | string;
+  ronda?: number;
+  modificadores?: DetalleOrdenModificadorSnapshot[] | null;
+  producto?: {
+    id: number;
+    nombre: string;
+    precio?: string;
+  };
+}
+
+export interface PagoItem {
+  id: string;
+  monto: string;
+  propina: string;
+  metodoPago: string;
+  referencia?: string | null;
+  createdAt?: string;
+}
+
+export interface OrdenResponse {
+  id: string;
+  folio: string;
+  mesaId: number | null;
+  subtotal: string;
+  descuento: string;
+  impuestos: string;
+  total: string;
+  estado: string;
+  numComensales: number;
+  createdAt: string;
+  mesa?: Mesa | null;
+  mesero?: { id: string; nombreCompleto: string } | null;
+  detalles: DetalleOrdenItem[];
+  pagos?: PagoItem[];
+}
+
+export interface CreateDetalleInput {
+  productoId: number;
+  cantidad: number;
+  notas?: string;
+  ronda?: number;
+  modificadorOpcionIds?: number[];
+}
+
+export interface CreateOrdenInput {
+  mesaId?: number;
+  numComensales?: number;
+  notasGenerales?: string;
+  detalles: CreateDetalleInput[];
+}
+
+export interface CreatePagoInput {
+  ordenId: string;
+  monto: number;
+  metodoPago: 'efectivo' | 'tarjeta' | 'transferencia';
+  referencia?: string;
+  propinaMonto?: number;
+}
+
+export interface AutorizarDescuentoInput {
+  porcentaje?: number;
+  montoFijo?: number;
+  motivo: string;
+  autorizadorUsername?: string;
+  autorizadorPin?: string;
+}
+
+export interface CancelarOrdenInput {
+  motivo: string;
+  autorizadorUsername?: string;
+  autorizadorPin?: string;
+}
+
+export interface RolInfo {
+  id: number;
+  nombre: string;
+  esSistema: boolean;
+  permisos: string[];
+}
+
+export interface PersonalInfo {
+  id: string;
+  nombreCompleto: string;
+  username: string;
+  email?: string | null;
+  activo: boolean;
+  rol?: { id: number; nombre: string };
+}
+
+export interface DesgloseZ {
+  efectivoTeorico: string;
+  efectivoContado: string;
+  diferencia: string;
+  ventasEfectivo: string;
+  ventasTarjeta: string;
+  ventasTransferencia: string;
+  propinas: string;
+  entradasCaja: string;
+  salidasCaja: string;
+  descuentos: string;
+  cancelaciones: number;
+}
+
+export interface TurnoInfo {
+  id: number;
+  estado: string;
+  montoApertura: string;
+  efectivoContado?: string | null;
+  diferencia?: string | null;
+  desgloseZ?: DesgloseZ | null;
+  openedAt: string;
+  closedAt?: string | null;
+}
+
+export interface ReporteDiarioResponse {
+  fecha: string;
+  ventasBrutas: string;
+  descuentos: string;
+  impuestos: string;
+  ventasNetas: string;
+  numOrdenes: number;
+  ticketPromedio: string;
+  propinasTotal: string;
+  porMetodoPago: {
+    efectivo: string;
+    tarjeta: string;
+    transferencia: string;
+  };
+  topProductos: Array<{
+    productoId: number;
+    nombre: string;
+    cantidad: number;
+    importe: string;
+  }>;
+}
 
 interface RequestOptions {
-  method?: string;
-  body?: any;
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  body?: unknown;
+}
+
+interface ApiErrorPayload {
+  mensaje?: string;
+  message?: string;
+  codigo?: string;
 }
 
 async function request<T>(endpoint: string, opts: RequestOptions = {}, retries = 1): Promise<T> {
@@ -18,71 +236,122 @@ async function request<T>(endpoint: string, opts: RequestOptions = {}, retries =
     headers['Idempotency-Key'] = crypto.randomUUID();
   }
 
-  const doFetch = async () => fetch(`${API_URL}${endpoint}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-    credentials: 'include'
-  });
+  const doFetch = async () =>
+    fetch(`${API_URL}${endpoint}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      credentials: 'include',
+    });
 
   let res = await doFetch();
 
   if (res.status === 401 && retries > 0) {
-    // Intentar refrescar la sesión
-    const refreshRes = await fetch(`${API_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
+    const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+    });
     if (refreshRes.ok) {
       res = await doFetch();
-    } else {
-      if (typeof window !== 'undefined') window.dispatchEvent(new Event('auth:unauthorized'));
+    } else if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('auth:unauthorized'));
     }
   } else if (res.status === 401 && typeof window !== 'undefined') {
     window.dispatchEvent(new Event('auth:unauthorized'));
   }
 
   if (!res.ok) {
-    const error = await res.json().catch(() => ({ mensaje: 'Error de red' }));
-    if (res.status === 403) throw new Error('Permisos insuficientes para esta acción (403)');
+    const error: ApiErrorPayload = await res
+      .json()
+      .catch(() => ({ mensaje: 'Error de red' }));
+    if (res.status === 403) {
+      throw new Error(error.mensaje || 'Permisos insuficientes para esta acción (403)');
+    }
     throw new Error(error.mensaje || error.message || `Error ${res.status}`);
   }
 
-  return res.json();
+  return (await res.json()) as T;
 }
 
 export const api = {
   auth: {
     login: (data: { slug: string; username: string; password: string }) =>
-      request<{ tenant: any; user: any }>('/auth/login', { method: 'POST', body: data }),
+      request<AuthSessionResponse>('/auth/login', { method: 'POST', body: data }),
     loginPin: (data: { slug: string; username: string; pin: string }) =>
-      request<{ tenant: any; user: any }>('/auth/pin', { method: 'POST', body: data }),
+      request<AuthSessionResponse>('/auth/pin', { method: 'POST', body: data }),
     logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
-    me: () => request<any>('/auth/me'),
+    me: () => request<AuthUser>('/auth/me'),
   },
   catalogo: {
-    categorias: () => request<any[]>('/catalogo/categorias'),
+    categorias: () => request<Categoria[]>('/catalogo/categorias'),
     productos: (categoriaId?: number) =>
-      request<any[]>(`/catalogo/productos${categoriaId ? `?categoriaId=${categoriaId}` : ''}`),
-    modificadores: () => request<any[]>('/catalogo/modificadores'),
+      request<Producto[]>(`/catalogo/productos${categoriaId ? `?categoriaId=${categoriaId}` : ''}`),
+    modificadores: () => request<ModificadorGrupo[]>('/catalogo/modificadores'),
   },
   operaciones: {
-    mesas: () => request<any[]>('/operaciones/mesas'),
+    mesas: () => request<Mesa[]>('/operaciones/mesas'),
     updateMesa: (id: number, estado: string) =>
-      request<any>(`/operaciones/mesas/${id}`, { method: 'PATCH', body: { estado } }),
-    crearOrden: (data: any) => request<any>('/operaciones/ordenes', { method: 'POST', body: data }),
-    getOrden: (id: string) => request<any>(`/operaciones/ordenes/${id}`),
-    ordenesMesa: (mesaId: number) => request<any[]>(`/operaciones/ordenes/mesa/${mesaId}`),
-    addItems: (ordenId: string, detalles: any[]) =>
-      request<any>(`/operaciones/ordenes/${ordenId}/items`, { method: 'POST', body: { detalles } }),
-    cerrarOrden: (ordenId: string) => request<any>(`/operaciones/ordenes/${ordenId}/cerrar`, { method: 'POST' }),
-    registrarPago: (data: any) => request<any>('/operaciones/pagos', { method: 'POST', body: data }),
+      request<Mesa>(`/operaciones/mesas/${id}`, { method: 'PATCH', body: { estado } }),
+    crearOrden: (data: CreateOrdenInput) =>
+      request<OrdenResponse>('/operaciones/ordenes', { method: 'POST', body: data }),
+    getOrden: (id: string) => request<OrdenResponse>(`/operaciones/ordenes/${id}`),
+    ordenesMesa: (mesaId: number) =>
+      request<OrdenResponse[]>(`/operaciones/ordenes/mesa/${mesaId}`),
+    addItems: (ordenId: string, detalles: CreateDetalleInput[]) =>
+      request<OrdenResponse>(`/operaciones/ordenes/${ordenId}/items`, {
+        method: 'POST',
+        body: { detalles },
+      }),
+    descuentoOrden: (ordenId: string, data: AutorizarDescuentoInput) =>
+      request<OrdenResponse>(`/operaciones/ordenes/${ordenId}/descuento`, {
+        method: 'POST',
+        body: data,
+      }),
+    cancelarOrden: (ordenId: string, data: CancelarOrdenInput) =>
+      request<OrdenResponse>(`/operaciones/ordenes/${ordenId}/cancelar`, {
+        method: 'POST',
+        body: data,
+      }),
+    cerrarOrden: (ordenId: string) =>
+      request<OrdenResponse>(`/operaciones/ordenes/${ordenId}/cerrar`, { method: 'POST' }),
+    registrarPago: (data: CreatePagoInput) =>
+      request<PagoItem>('/operaciones/pagos', { method: 'POST', body: data }),
+  },
+  cocina: {
+    pendientes: () => request<OrdenResponse[]>('/cocina/pendientes'),
+    actualizarEstado: (detalleId: string, estado: string) =>
+      request<DetalleOrdenItem>(`/cocina/detalles/${detalleId}/estado`, {
+        method: 'PATCH',
+        body: { estado },
+      }),
   },
   configuracion: {
-    zonas: () => request<any[]>('/configuracion/zonas'),
-    roles: () => request<any[]>('/configuracion/roles'),
-    personal: () => request<any[]>('/configuracion/personal'),
+    zonas: () => request<Zona[]>('/configuracion/zonas'),
+    roles: () => request<RolInfo[]>('/configuracion/roles'),
+    personal: () => request<PersonalInfo[]>('/configuracion/personal'),
     turnos: {
-      abrir: (montoApertura: number) => request<any>('/configuracion/turnos/abrir', { method: 'POST', body: { montoApertura } }),
-      cerrar: (turnoId: number) => request<any>(`/configuracion/turnos/${turnoId}/cerrar`, { method: 'POST' }),
-      activo: () => request<any>('/configuracion/turnos/activo'),
+      abrir: (montoApertura: number) =>
+        request<TurnoInfo>('/configuracion/turnos/abrir', {
+          method: 'POST',
+          body: { montoApertura },
+        }),
+      movimientoCaja: (turnoId: number, data: { tipo: 'entrada' | 'salida'; monto: number; concepto: string }) =>
+        request<unknown>(`/configuracion/turnos/${turnoId}/movimientos`, {
+          method: 'POST',
+          body: data,
+        }),
+      cerrar: (turnoId: number, efectivoContado: number, notas?: string) =>
+        request<TurnoInfo>(`/configuracion/turnos/${turnoId}/cerrar`, {
+          method: 'POST',
+          body: { efectivoContado, notas },
+        }),
+      activo: () => request<TurnoInfo | null>('/configuracion/turnos/activo'),
+    },
+    reportes: {
+      diario: (fecha?: string) =>
+        request<ReporteDiarioResponse>(
+          `/configuracion/reportes/diario${fecha ? `?fecha=${encodeURIComponent(fecha)}` : ''}`,
+        ),
     },
   },
 };

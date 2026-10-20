@@ -1,4 +1,4 @@
-﻿import { Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { CocinaController } from './cocina.controller';
 import { CocinaService } from './cocina.service';
 import { AuditModule } from '../audit/audit.module';

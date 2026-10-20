@@ -1,31 +1,41 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service';
+import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
+import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class AuditService {
-  constructor(private prisma: PrismaService, private cls: ClsService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cls: ClsService,
+  ) {}
 
-  async record(actor: number | null, accion: string, entidad: string, entidadId: string, antes: any, despues: any) {
-    const tenantId = this.cls.get('TENANT_ID');
+  async record(
+    actor: number | null,
+    accion: string,
+    entidad: string,
+    entidadId: string,
+    antes: Prisma.InputJsonValue | null,
+    despues: Prisma.InputJsonValue | null,
+    explicitTenantId?: string,
+  ): Promise<void> {
+    const tenantId = explicitTenantId ?? this.cls.get<string>('TENANT_ID');
     if (!tenantId) {
-      console.warn('AuditService: Se intentó registrar una acción sin TENANT_ID en el CLS');
-      return; 
+      return;
     }
-    
-    // Al insertarlo con el cliente de Prisma, RLS se encarga del aislamiento natural.
-    // Además, los triggers y permisos a nivel DB (REVOKE UPDATE/DELETE) garantizan que
-    // nadie, ni siquiera el backend, pueda alterar este registro.
-    await this.prisma.auditLog.create({
-      data: {
-        tenantId,
-        personalId: actor,
-        accion,
-        tabla: entidad,
-        registroId: entidadId,
-        datosPrevios: antes ? antes : null,
-        datosNuevos: despues ? despues : null,
-      }
+
+    await this.prisma.runAsTenant(tenantId, async (tx) => {
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          personalId: actor,
+          accion,
+          tabla: entidad,
+          registroId: entidadId,
+          datosPrevios: antes ?? Prisma.JsonNull,
+          datosNuevos: despues ?? Prisma.JsonNull,
+        },
+      });
     });
   }
 }

@@ -1,10 +1,27 @@
 'use client';
 
-// Este componente usa CSS media queries de impresion para renderizarse 
-// a 80mm de ancho (formato ESC/POS web termico).
+import { formatMXN } from '@/lib/utils';
+
+export interface TicketItem {
+  qty: number;
+  nombre: string;
+  total: string | number;
+}
+
+export interface TicketOrdenData {
+  id: string;
+  folio?: string;
+  mesa: string;
+  mesero: string;
+  subtotal?: string | number;
+  descuento?: string | number;
+  impuestos?: string | number;
+  total: string | number;
+  items: TicketItem[];
+}
 
 interface TicketProps {
-  orden: any;
+  orden: TicketOrdenData;
   empresa: { nombre: string; direccion: string; rfc: string };
 }
 
@@ -18,8 +35,8 @@ export function TicketImpreso({ orden, empresa }: TicketProps) {
       </div>
 
       <div className="border-t border-black border-dashed py-2 mb-2">
-        <p>TICKET: #{orden.id}</p>
-        <p>FECHA: {new Date().toLocaleString()}</p>
+        <p>TICKET: #{orden.folio || orden.id}</p>
+        <p>FECHA: {new Date().toLocaleString('es-MX')}</p>
         <p>MESA: {orden.mesa}</p>
         <p>MESERO: {orden.mesero}</p>
       </div>
@@ -33,20 +50,32 @@ export function TicketImpreso({ orden, empresa }: TicketProps) {
           </tr>
         </thead>
         <tbody>
-          {orden.items.map((i: any, idx: number) => (
+          {orden.items.map((i, idx) => (
             <tr key={idx}>
               <td className="align-top py-1">{i.qty}</td>
               <td className="align-top py-1 uppercase">{i.nombre}</td>
-              <td className="align-top text-right py-1">$ {i.total.toFixed(2)}</td>
+              <td className="align-top text-right py-1">{formatMXN(i.total)}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
-      <div className="border-t border-black pt-2 mb-6">
+      <div className="border-t border-black pt-2 mb-6 space-y-1">
+        {orden.subtotal !== undefined && (
+          <div className="flex justify-between text-xs">
+            <span>SUBTOTAL</span>
+            <span>{formatMXN(orden.subtotal)}</span>
+          </div>
+        )}
+        {orden.impuestos !== undefined && (
+          <div className="flex justify-between text-xs">
+            <span>IVA</span>
+            <span>{formatMXN(orden.impuestos)}</span>
+          </div>
+        )}
         <div className="flex justify-between font-bold text-sm">
           <span>TOTAL</span>
-          <span>$ {orden.total.toFixed(2)}</span>
+          <span>{formatMXN(orden.total)}</span>
         </div>
       </div>
 

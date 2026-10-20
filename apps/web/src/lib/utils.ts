@@ -1,11 +1,21 @@
-import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { type ClassValue, clsx } from 'clsx';
+import { twMerge } from 'tailwind-merge';
 
-/**
- * Función estándar en arquitecturas modernas (como shadcn/ui).
- * Permite combinar clases de Tailwind de forma condicional y segura,
- * resolviendo conflictos (ej. si pasas 'p-4' y 'p-2', se queda 'p-2').
- */
+const mxnFormatter = new Intl.NumberFormat('es-MX', {
+  style: 'currency',
+  currency: 'MXN',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+export function formatMXN(value: string | number | null | undefined): string {
+  const num = typeof value === 'string' ? Number(value) : (value ?? 0);
+  if (Number.isNaN(num)) {
+    return mxnFormatter.format(0);
+  }
+  return mxnFormatter.format(num);
 }

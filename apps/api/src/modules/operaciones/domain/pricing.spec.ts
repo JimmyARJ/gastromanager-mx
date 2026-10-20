@@ -91,8 +91,35 @@ describe('Motor de Precios: calcularOrden (Funciones Puras)', () => {
       const res = calcularOrden(orden);
       const sumaManual = res.subtotal.plus(res.impuestos);
       
-      // La suma de subtotal e impuestos, redondeada a 2 decimales, debe ser igual al total redondeado.
-      expect(sumaManual.toDecimalPlaces(2).toNumber()).toBeCloseTo(res.total.toNumber());
+      // Identidad contable estricta al centavo: subtotal + impuestos === total
+      expect(sumaManual.equals(res.total)).toBe(true);
     }
   });
+
+  it('6. Aplica descuentos por porcentaje y monto fijo recalculando subtotal, impuestos y total', () => {
+    const ordenPorcentaje: PricingOrden = {
+      ivaIncluido: true,
+      ivaTasa: 0.16,
+      items: [{ precioOriginal: 116, cantidad: 2 }], // 232 bruto
+      descuentos: [{ tipo: 'porcentaje', valor: 50 }] // -116
+    };
+    const resPct = calcularOrden(ordenPorcentaje);
+    expect(resPct.descuento.toNumber()).toBe(116.00);
+    expect(resPct.total.toNumber()).toBe(116.00);
+    expect(resPct.subtotal.toNumber()).toBe(100.00);
+    expect(resPct.impuestos.toNumber()).toBe(16.00);
+
+    const ordenMonto: PricingOrden = {
+      ivaIncluido: true,
+      ivaTasa: 0.16,
+      items: [{ precioOriginal: 116, cantidad: 1 }],
+      descuentos: [{ tipo: 'monto', valor: 200 }] // excede el total, se topa en 116
+    };
+    const resMonto = calcularOrden(ordenMonto);
+    expect(resMonto.descuento.toNumber()).toBe(116.00);
+    expect(resMonto.total.toNumber()).toBe(0.00);
+    expect(resMonto.subtotal.toNumber()).toBe(0.00);
+    expect(resMonto.impuestos.toNumber()).toBe(0.00);
+  });
 });
+
