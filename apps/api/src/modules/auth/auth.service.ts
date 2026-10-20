@@ -72,13 +72,33 @@ export class AuthService {
     const tenantId = randomUUID();
 
     const result = await this.prisma.runAsTenant(tenantId, async (tx) => {
+      const now = new Date();
+      const trialEndsAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+      const graceUntil = new Date(trialEndsAt.getTime() + 7 * 24 * 60 * 60 * 1000);
+
       const tenant = await tx.tenant.create({
         data: {
           id: tenantId,
           nombre: dto.nombreRestaurante,
           slug: dto.slug,
-          plan: 'trial',
-          trialEndsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          plan: 'PRO',
+          maxMesas: 30,
+          maxPersonal: 15,
+          trialEndsAt,
+        },
+      });
+
+      await tx.subscription.create({
+        data: {
+          tenantId: tenant.id,
+          plan: 'PRO',
+          status: 'trialing',
+          estado: 'TRIALING',
+          trialEndsAt,
+          graceUntil,
+          periodStart: now,
+          periodEnd: trialEndsAt,
+          monthlyPrice: 0,
         },
       });
 

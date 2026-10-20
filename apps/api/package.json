@@ -20,11 +20,12 @@
         "rootDir": "src",
         "testRegex": ".*\\.spec\\.ts$",
         "transform": {
-            "^.+\\.(t|j)s$": "ts-jest"
+            "^.+\\.ts$": "ts-jest"
         },
         "testEnvironment": "node"
     },
     "dependencies": {
+        "@gastromanager/shared-types": "workspace:*",
         "@nestjs/common": "^11.0.0",
         "@nestjs/config": "^4.0.0",
         "@nestjs/core": "^11.0.0",

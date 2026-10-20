@@ -11,6 +11,7 @@ import { RealtimeModule } from './modules/realtime/realtime.module';
 import { CocinaModule } from './modules/cocina/cocina.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { HealthModule } from './modules/health/health.module';
+import { BillingModule } from './modules/billing/billing.module';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
@@ -23,19 +24,22 @@ import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
     }),
     ClsModule.forRoot({
       global: true,
-      middleware: { mount: true }, // Se eliminÃƒÆ’Ã‚Â³ la inyecciÃƒÆ’Ã‚Â³n insegura por header
+      middleware: { mount: true },
     }),
     PrismaModule,
     HealthModule,
     AuthModule,
+    BillingModule,
     CatalogoModule,
     OperacionesModule,
-    ConfiguracionModule, CocinaModule, RealtimeModule,
+    ConfiguracionModule,
+    CocinaModule,
+    RealtimeModule,
     AuditModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
-    { provide: APP_GUARD, useClass: PermissionsGuard }
+    { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })
 export class AppModule {
@@ -43,5 +47,3 @@ export class AppModule {
     consumer.apply(CsrfMiddleware).forRoutes({ path: '*', method: RequestMethod.ALL });
   }
 }
-
-

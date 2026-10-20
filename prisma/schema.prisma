@@ -114,19 +114,30 @@ model FolioCounter {
 /// Cada vez que un tenant renueva o cambia de plan, se crea un nuevo registro.
 /// Así tienes historial completo de facturación.
 model Subscription {
-  id            String   @id @default(uuid()) @db.Uuid
-  tenantId      String   @map("tenant_id") @db.Uuid
-  plan          String   @db.VarChar(20)
-  status        String   @db.VarChar(20) // active, past_due, cancelled
-  periodStart   DateTime @map("period_start") @db.Timestamptz()
-  periodEnd     DateTime @map("period_end") @db.Timestamptz()
-  monthlyPrice  Decimal  @map("monthly_price") @db.Decimal(10, 2)
-  paymentMethod String?  @map("payment_method") @db.VarChar(50)
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  id                   String    @id @default(uuid()) @db.Uuid
+  tenantId             String    @map("tenant_id") @db.Uuid
+  plan                 String    @default("PRO") @db.VarChar(20)
+  status               String    @default("trialing") @db.VarChar(20)
+  estado               String    @default("TRIALING") @db.VarChar(20)
+  intervalo            String?   @db.VarChar(20)
+  stripeCustomerId     String?   @map("stripe_customer_id") @db.VarChar(100)
+  stripeSubscriptionId String?   @map("stripe_subscription_id") @db.VarChar(100)
+  trialEndsAt          DateTime? @map("trial_ends_at") @db.Timestamptz()
+  currentPeriodEnd     DateTime? @map("current_period_end") @db.Timestamptz()
+  cancelAtPeriodEnd    Boolean   @default(false) @map("cancel_at_period_end")
+  graceUntil           DateTime? @map("grace_until") @db.Timestamptz()
+  periodStart          DateTime  @default(now()) @map("period_start") @db.Timestamptz()
+  periodEnd            DateTime  @default(now()) @map("period_end") @db.Timestamptz()
+  monthlyPrice         Decimal   @default(0) @map("monthly_price") @db.Decimal(10, 2)
+  paymentMethod        String?   @map("payment_method") @db.VarChar(50)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
+  @@index([stripeCustomerId])
+  @@index([stripeSubscriptionId])
   @@map("subscriptions")
 }
 
