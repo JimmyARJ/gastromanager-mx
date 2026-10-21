@@ -12,6 +12,7 @@ import { CocinaModule } from './modules/cocina/cocina.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { HealthModule } from './modules/health/health.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { InventarioModule } from './modules/inventario/inventario.module';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
@@ -32,6 +33,7 @@ import { TenantStatusGuard } from './modules/billing/guards/tenant-status.guard'
     AuthModule,
     BillingModule,
     CatalogoModule,
+    InventarioModule,
     OperacionesModule,
     ConfiguracionModule,
     CocinaModule,
