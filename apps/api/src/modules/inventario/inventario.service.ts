@@ -70,23 +70,25 @@ export class InventarioService {
     }
   }
 
-  async findAllInsumos() {
+  async findAllInsumos(soloStockBajo = false) {
     return this.prisma.withTenant(async (tx) => {
       const items = await tx.insumo.findMany({
         where: { deletedAt: null },
         orderBy: { nombre: 'asc' },
       });
-      return items.map((i) => ({
+      const mapped = items.map((i) => ({
         ...i,
         stockActual: i.stockActual.toFixed(4),
         stockMinimo: i.stockMinimo.toFixed(4),
         costoUnitario: i.costoUnitario.toFixed(4),
         costoPromedio: i.costoPromedio.toFixed(4),
         bajoMinimo: i.stockActual.lte(i.stockMinimo),
+        bajoStock: i.stockActual.lte(i.stockMinimo),
         valorInventario: i.stockActual.gt(ZERO)
           ? i.stockActual.mul(i.costoPromedio).toFixed(2)
           : '0.00',
       }));
+      return soloStockBajo ? mapped.filter((m) => m.bajoMinimo) : mapped;
     });
   }
 
@@ -178,6 +180,13 @@ export class InventarioService {
     }
 
     const startIdx = rawLines[0].toLowerCase().includes('nombre') ? 1 : 0;
+    if (rawLines.length - startIdx > 500) {
+      throw new BadRequestException({
+        codigo: 'CSV_MAX_FILAS_EXCEDIDO',
+        mensaje: 'El archivo CSV excede el máximo permitido de 500 filas.',
+      });
+    }
+
     const validos: Array<{
       linea: number;
       nombre: string;
@@ -204,6 +213,13 @@ export class InventarioService {
       if (!nombre) {
         errores.push({ linea: lineNum, mensaje: 'El nombre del insumo es obligatorio' });
         continue;
+      }
+
+      if (cols.some((col) => /^[=+\-@\t\r]/.test(col))) {
+        throw new BadRequestException({
+          codigo: 'CSV_FORMULA_PELIGROSA',
+          mensaje: `La fila ${lineNum} contiene un carácter inicial de fórmula peligrosa (=, +, -, @).`,
+        });
       }
 
       const lowerName = nombre.toLowerCase();

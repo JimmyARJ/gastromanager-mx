@@ -36,8 +36,8 @@ export class InventarioController {
 
   @RequirePermissions('inventario:ver')
   @Get('insumos')
-  findAllInsumos() {
-    return this.inventarioService.findAllInsumos();
+  findAllInsumos(@Query('soloStockBajo') soloStockBajo?: string) {
+    return this.inventarioService.findAllInsumos(soloStockBajo === 'true');
   }
 
   @RequirePermissions('inventario:editar')
@@ -123,9 +123,25 @@ export class InventarioController {
     return this.inventarioService.getRecetaProducto(productoId);
   }
 
+  @RequirePermissions('inventario:ver')
+  @Get('recetas/producto/:productoId')
+  getRecetaByProducto(@Param('productoId', ParseIntPipe) productoId: number) {
+    return this.inventarioService.getRecetaProducto(productoId);
+  }
+
   @RequirePermissions('recetas:editar')
   @Put('recetas/:productoId')
   upsertReceta(
+    @Param('productoId', ParseIntPipe) productoId: number,
+    @Body() dto: UpsertRecetaDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.inventarioService.upsertRecetaProducto(productoId, dto, req.user.sub);
+  }
+
+  @RequirePermissions('recetas:editar')
+  @Put('recetas/producto/:productoId')
+  upsertRecetaByProducto(
     @Param('productoId', ParseIntPipe) productoId: number,
     @Body() dto: UpsertRecetaDto,
     @Req() req: AuthenticatedRequest,

@@ -33,7 +33,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         message = obj.mensaje;
       }
       if ('code' in obj || 'codigo' in obj) {
-        extraFields = { ...obj };
+        extraFields = {
+          ...obj,
+          code:
+            typeof obj.code === 'string'
+              ? obj.code
+              : typeof obj.codigo === 'string'
+                ? obj.codigo
+                : undefined,
+        };
       }
     }
 

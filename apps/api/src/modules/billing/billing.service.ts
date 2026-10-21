@@ -27,6 +27,7 @@ import {
 import { CreateCheckoutDto } from './dto/create-checkout.dto';
 
 export interface BillingStatusResponse extends EffectiveSubscriptionResult {
+  estado: TenantSubscriptionState;
   intervalo: string | null;
   stripeCustomerId: string | null;
   stripeSubscriptionId: string | null;
@@ -111,6 +112,7 @@ export class BillingService {
 
       return {
         ...computed,
+        estado: computed.estadoEfectivo,
         intervalo: subscription?.intervalo ?? null,
         stripeCustomerId: subscription?.stripeCustomerId ?? null,
         stripeSubscriptionId: subscription?.stripeSubscriptionId ?? null,

@@ -283,17 +283,18 @@ export interface OnboardingStatusResponse {
   completadoPct: number;
 }
 
-export type UnidadMedida = 'KG' | 'G' | 'L' | 'ML' | 'PZA' | 'PORCION';
+export type UnidadMedida = 'kg' | 'g' | 'lt' | 'ml' | 'pza';
 
 export interface InsumoItem {
   id: number;
   nombre: string;
-  sku: string | null;
   unidadMedida: UnidadMedida;
   stockActual: string;
   stockMinimo: string;
+  costoUnitario: string;
   costoPromedio: string;
   activo: boolean;
+  bajoMinimo: boolean;
   bajoStock: boolean;
   valorInventario: string;
 }
@@ -311,47 +312,44 @@ export interface ProveedorItem {
 export interface CompraDetalleItem {
   id: number;
   insumoId: number;
-  insumoNombre: string;
-  unidadMedida: UnidadMedida;
   cantidad: string;
   costoUnitario: string;
   subtotal: string;
+  insumo?: {
+    id: number;
+    nombre: string;
+    unidadMedida: UnidadMedida;
+  };
 }
 
 export interface CompraItem {
   id: number;
   proveedorId: number | null;
-  proveedorNombre: string | null;
+  proveedor?: ProveedorItem | null;
   folioFactura: string | null;
   fechaCompra: string;
-  subtotal: string;
-  impuestos: string;
   total: string;
-  estado: string;
   notas: string | null;
   detalles: CompraDetalleItem[];
 }
 
 export interface RecetaIngredienteItem {
-  id: number;
   insumoId: number;
-  insumoNombre: string;
+  nombreInsumo: string;
   unidadMedida: UnidadMedida;
-  cantidad: string;
+  cantidadRequerida: string;
   mermaEsperadaPct: string;
   cantidadEfectiva: string;
   costoPromedioInsumo: string;
-  costoIngrediente: string;
+  costoLinea: string;
 }
 
 export interface RecetaProductoResponse {
   productoId: number;
-  productoNombre: string;
+  nombreProducto: string;
   precioVenta: string;
-  ivaIncluido: boolean;
-  tasaIva: string;
   precioSinIva: string;
-  costoRecetaTotal: string;
+  costoReceta: string;
   margenBruto: string;
   foodCostPct: string;
   ingredientes: RecetaIngredienteItem[];
@@ -362,56 +360,48 @@ export interface ReporteInventarioCostosResponse {
     desde: string;
     hasta: string;
   };
-  valorInventarioTotal: string;
+  valorTotalInventario: string;
   insumosBajoMinimo: Array<{
     id: number;
     nombre: string;
-    sku: string | null;
     unidadMedida: UnidadMedida;
     stockActual: string;
     stockMinimo: string;
     deficit: string;
-    costoPromedio: string;
   }>;
-  consumoTeorico: Array<{
+  consumoPorInsumo: Array<{
     insumoId: number;
     nombre: string;
     unidadMedida: UnidadMedida;
-    cantidadConsumida: string;
+    cantidad: string;
     costoTotal: string;
   }>;
   mermasPorMotivo: Array<{
+    insumoNombre: string;
     motivo: string;
-    cantidadMovimientos: number;
-    cantidadTotal: string;
+    cantidad: string;
     costoTotal: string;
   }>;
-  foodCostProductos: Array<{
-    productoId: number;
-    nombre: string;
-    categoria: string;
-    unidadesVendidas: number;
-    ventasSinIva: string;
-    costoRecetaUnitario: string;
-    costoTeoricoTotal: string;
-    margenBruto: string;
-    foodCostTeoricoPct: string;
-  }>;
-  resumenCostos: {
-    ventasSinIvaTotal: string;
-    costoTeoricoTotal: string;
-    costoMermasTotal: string;
-    costoAjustesNegativosTotal: string;
-    foodCostTeoricoGlobalPct: string;
-    foodCostRealGlobalPct: string;
+  foodCost: {
+    ventasSinIvaGlobal: string;
+    costoTeoricoGlobal: string;
+    foodCostGlobalPct: string;
+    porProducto: Array<{
+      productoId: number;
+      nombre: string;
+      unidadesVendidas: number;
+      ventasSinIva: string;
+      costoTeorico: string;
+      foodCostPct: string;
+    }>;
   };
-  varianzaConteoFisico: Array<{
+  variacionesConteo: Array<{
     insumoId: number;
     nombre: string;
     unidadMedida: UnidadMedida;
-    ajustesCount: number;
-    diferenciaUnidadesNeta: string;
-    costoVarianzaNeta: string;
+    diferenciaCantidad: string;
+    costoVariacion: string;
+    fecha: string;
   }>;
 }
 
@@ -641,29 +631,31 @@ export const api = {
       ),
     crearInsumo: (data: {
       nombre: string;
-      sku?: string;
       unidadMedida: UnidadMedida;
       stockMinimo?: string;
       stockInicial?: string;
-      costoInicial?: string;
+      costoUnitario?: string;
     }) =>
       request<InsumoItem>('/inventario/insumos', {
         method: 'POST',
         body: data,
       }),
-    importarCsv: (
-      filas: Array<{
-        nombre: string;
-        sku?: string;
-        unidadMedida: UnidadMedida;
-        stockMinimo?: string;
-        stockInicial?: string;
-        costoInicial?: string;
-      }>,
-    ) =>
-      request<{ importados: number; insumos: InsumoItem[] }>('/inventario/insumos/import-csv', {
+    importarCsv: (csvContent: string, aplicar = true) =>
+      request<{
+        preview: boolean;
+        validos: Array<{
+          linea: number;
+          nombre: string;
+          unidadMedida: UnidadMedida;
+          stockMinimo: string;
+          costoUnitario: string;
+          stockInicial: string;
+        }>;
+        errores: Array<{ linea: number; mensaje: string }>;
+        insertados: number;
+      }>('/inventario/insumos/import-csv', {
         method: 'POST',
-        body: { filas },
+        body: { csvContent, aplicar },
       }),
     proveedores: () => request<ProveedorItem[]>('/inventario/proveedores'),
     crearProveedor: (data: {
@@ -681,7 +673,6 @@ export const api = {
     registrarCompra: (data: {
       proveedorId?: number;
       folioFactura?: string;
-      impuestos?: string;
       notas?: string;
       detalles: Array<{
         insumoId: number;
@@ -694,31 +685,29 @@ export const api = {
         body: data,
       }),
     registrarMerma: (data: { insumoId: number; cantidad: string; motivo: string }) =>
-      request<InsumoItem>('/inventario/mermas', {
+      request<unknown>('/inventario/mermas', {
         method: 'POST',
         body: data,
       }),
     registrarAjuste: (data: { insumoId: number; cantidad: string; motivo: string }) =>
-      request<InsumoItem>('/inventario/ajustes', {
+      request<unknown>('/inventario/ajustes', {
         method: 'POST',
         body: data,
       }),
     registrarConteoFisico: (data: {
-      notas?: string;
-      renglones: Array<{
+      motivo?: string;
+      items: Array<{
         insumoId: number;
-        existenciaContada: string;
+        stockContado: string;
       }>;
     }) =>
       request<{
-        referencia: string;
+        loteId: string;
         ajustesAplicados: number;
-        detalles: Array<{
+        movimientos: Array<{
           insumoId: number;
-          nombre: string;
-          stockAnterior: string;
-          existenciaContada: string;
-          diferencia: string;
+          delta: string;
+          stockResultante: string;
         }>;
       }>('/inventario/conteo-fisico', {
         method: 'POST',
@@ -730,7 +719,7 @@ export const api = {
       productoId: number,
       ingredientes: Array<{
         insumoId: number;
-        cantidad: string;
+        cantidadRequerida: string;
         mermaEsperadaPct?: string;
       }>,
     ) =>
