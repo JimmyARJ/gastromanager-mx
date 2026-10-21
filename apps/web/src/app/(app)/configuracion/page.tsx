@@ -1121,8 +1121,8 @@ export default function ConfiguracionPage() {
                             <span
                               className="badge"
                               style={{
-                                backgroundColor: 'rgba(99, 102, 241, 0.1)',
-                                color: 'var(--accent)',
+                                backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                                color: '#c7d2fe',
                                 textTransform: 'capitalize',
                               }}
                             >

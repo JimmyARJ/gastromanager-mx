@@ -60,6 +60,27 @@
     
     --border: rgba(255, 255, 255, 0.08); /* Borde sutil WebKit de 1px */
     --ring: rgba(255, 255, 255, 0.2);    /* Anillo de enfoque (Focus) */
+
+    /* Colores semánticos usados por badges de estado */
+    --success: #4ade80;
+    --danger: #f87171;
+  }
+
+  /* Selección de texto azul clásico, legible tanto en fondos oscuros como claros (ej. login) */
+  ::selection {
+    background-color: #2563eb;
+    color: #ffffff;
+  }
+
+  /* Selects nativos: fondo oscuro y texto claro para que las opciones sean legibles
+     (el desplegable nativo no hereda el color claro y quedaba blanco sobre blanco). */
+  select {
+    color-scheme: dark;
+  }
+  select option,
+  select optgroup {
+    background-color: #18181b;
+    color: #fafafa;
   }
 
   * {
@@ -70,7 +91,7 @@
   }
   
   body {
-    @apply bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary;
+    @apply bg-background text-foreground antialiased;
     
     /* MAGIA TIPOGRÁFICA:
        cv02, cv03, cv04, cv11: Alternativas de la fuente Inter (letra a, l minúscula cuadrada, etc.)
