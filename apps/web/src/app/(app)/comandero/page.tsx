@@ -332,7 +332,7 @@ export default function ComanderoPage() {
     if (!ordenActiva) return;
     try {
       await api.operaciones.registrarPago({
-        ordenId: ordenActiva.id,
+        ordenId: Number(ordenActiva.id),
         monto: payload.monto,
         metodoPago: payload.metodoPago,
         propinaMonto: payload.propinaMonto,

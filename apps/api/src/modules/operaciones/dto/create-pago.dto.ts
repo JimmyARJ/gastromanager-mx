@@ -1,13 +1,16 @@
 import { IsNumber, IsString, IsOptional, IsEnum, Min } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreatePagoDto {
   @IsOptional()
   @IsString()
   idempotencyKey?: string;
 
+  @Type(() => Number)
   @IsNumber()
   ordenId: number;
 
+  @Type(() => Number)
   @IsNumber()
   @Min(0.01)
   monto: number;
@@ -23,6 +26,7 @@ export class CreatePagoDto {
   referencia?: string;
 
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   propinaMonto?: number;

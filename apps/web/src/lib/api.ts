@@ -133,7 +133,7 @@ export interface CreateOrdenInput {
 }
 
 export interface CreatePagoInput {
-  ordenId: string;
+  ordenId: number | string;
   monto: number;
   metodoPago: 'efectivo' | 'tarjeta' | 'transferencia';
   referencia?: string;
