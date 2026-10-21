@@ -31,8 +31,10 @@ export class CocinaService {
     });
   }
 
-  async updateEstadoDetalle(detalleId: bigint | string, nuevoEstado: string, personalId: number) {
+  async updateEstadoDetalle(detalleId: bigint | string, nuevoEstadoRaw: string, personalId: number) {
     const id = typeof detalleId === 'string' ? BigInt(detalleId) : detalleId;
+    const upper = nuevoEstadoRaw.trim().toUpperCase();
+    const nuevoEstado = upper === 'ENTREGADO' ? 'SERVIDO' : upper;
     const outcome = await this.prisma.withTenant(async (tx, tenantId) => {
       const detalle = await tx.detalleOrden.findUnique({ where: { id } });
       if (!detalle) throw new NotFoundException('DETALLE_NO_ENCONTRADO');

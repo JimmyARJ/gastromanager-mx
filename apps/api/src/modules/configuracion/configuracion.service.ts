@@ -1,4 +1,4 @@
-import { Injectable, ConflictException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -40,10 +40,47 @@ export class ConfiguracionService {
     return this.prisma.withTenant(async (tx) =>
       tx.zona.findMany({
         where: { activa: true },
-        include: { mesas: { where: { deletedAt: null } } },
+        include: { mesas: { where: { deletedAt: null }, orderBy: { numeroMesa: 'asc' } } },
         orderBy: { orden: 'asc' },
       }),
     );
+  }
+
+  async deactivateZona(id: number, actorId?: number) {
+    const outcome = await this.prisma.withTenant(async (tx, tenantId) => {
+      const zona = await tx.zona.findUnique({
+        where: { id },
+        include: { mesas: { where: { deletedAt: null } } },
+      });
+      if (!zona) throw new NotFoundException('ZONA_NO_ENCONTRADA');
+
+      const hayOcupadas = zona.mesas.some((m) => m.estado === 'ocupada');
+      if (hayOcupadas) {
+        throw new ConflictException('ZONA_CON_MESAS_OCUPADAS');
+      }
+
+      const ahora = new Date();
+      await tx.mesa.updateMany({
+        where: { zonaId: id, deletedAt: null },
+        data: { deletedAt: ahora },
+      });
+      const res = await tx.zona.update({
+        where: { id },
+        data: { activa: false },
+      });
+      return { res, nombre: zona.nombre, tenantId };
+    });
+
+    await this.audit.record(
+      actorId ?? null,
+      'DESACTIVAR_ZONA',
+      'zonas',
+      id.toString(),
+      null,
+      { nombre: outcome.nombre },
+      outcome.tenantId,
+    );
+    return outcome.res;
   }
 
   async createMesa(dto: CreateMesaDto) {
@@ -56,6 +93,7 @@ export class ConfiguracionService {
           zonaId: dto.zonaId,
           capacidad: dto.capacidad ?? 4,
         },
+        include: { zona: true },
       });
     });
   }
@@ -63,7 +101,7 @@ export class ConfiguracionService {
   async findAllMesas() {
     return this.prisma.withTenant(async (tx) =>
       tx.mesa.findMany({
-        where: { deletedAt: null },
+        where: { deletedAt: null, zona: { activa: true } },
         include: { zona: true },
         orderBy: { numeroMesa: 'asc' },
       }),
@@ -72,6 +110,32 @@ export class ConfiguracionService {
 
   async updateMesa(id: number, dto: Partial<CreateMesaDto>) {
     return this.prisma.withTenant(async (tx) => tx.mesa.update({ where: { id }, data: dto }));
+  }
+
+  async deactivateMesa(id: number, actorId?: number) {
+    const outcome = await this.prisma.withTenant(async (tx, tenantId) => {
+      const mesa = await tx.mesa.findUnique({ where: { id } });
+      if (!mesa || mesa.deletedAt) throw new NotFoundException('MESA_NO_ENCONTRADA');
+      if (mesa.estado === 'ocupada') {
+        throw new ConflictException('MESA_OCUPADA');
+      }
+      const res = await tx.mesa.update({
+        where: { id },
+        data: { deletedAt: new Date() },
+      });
+      return { res, numeroMesa: mesa.numeroMesa, tenantId };
+    });
+
+    await this.audit.record(
+      actorId ?? null,
+      'ELIMINAR_MESA',
+      'mesas',
+      id.toString(),
+      null,
+      { numeroMesa: outcome.numeroMesa },
+      outcome.tenantId,
+    );
+    return outcome.res;
   }
 
   async liberarMesa(id: number) {

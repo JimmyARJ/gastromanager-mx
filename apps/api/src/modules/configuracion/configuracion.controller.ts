@@ -41,6 +41,12 @@ export class ConfiguracionController {
     return this.configuracionService.findAllZonas();
   }
 
+  @RequirePermissions('personal:admin')
+  @Delete('zonas/:id')
+  deactivateZona(@Param('id', ParseIntPipe) id: number, @Req() req: AuthenticatedRequest) {
+    return this.configuracionService.deactivateZona(id, req.user.sub);
+  }
+
   @AllowWhenSuspended()
   @RequirePermissions('mesas:limpiar')
   @Patch('mesas/:id/liberar')
@@ -64,6 +70,12 @@ export class ConfiguracionController {
   @Patch('mesas/:id')
   updateMesa(@Param('id', ParseIntPipe) id: number, @Body() dto: Partial<CreateMesaDto>) {
     return this.configuracionService.updateMesa(id, dto);
+  }
+
+  @RequirePermissions('personal:admin')
+  @Delete('mesas/:id')
+  deactivateMesa(@Param('id', ParseIntPipe) id: number, @Req() req: AuthenticatedRequest) {
+    return this.configuracionService.deactivateMesa(id, req.user.sub);
   }
 
   @RequirePermissions('personal:admin')

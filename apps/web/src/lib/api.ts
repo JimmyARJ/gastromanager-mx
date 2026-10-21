@@ -78,7 +78,10 @@ export interface DetalleOrdenItem {
   cantidad: number;
   precioUnitario: string;
   notas?: string | null;
-  estadoCocina: 'pendiente' | 'preparando' | 'listo' | 'entregado' | 'cancelado' | string;
+  estado?: 'PENDIENTE' | 'PREPARANDO' | 'LISTO' | 'SERVIDO' | string;
+  estadoCocina?: 'pendiente' | 'preparando' | 'listo' | 'entregado' | 'cancelado' | string;
+  enviadoACocina?: boolean;
+  horaEnviado?: string | null;
   ronda?: number;
   modificadores?: DetalleOrdenModificadorSnapshot[] | null;
   producto?: {
@@ -554,6 +557,14 @@ export const api = {
         method: 'POST',
         body: { detalles },
       }),
+    enviarCocina: (ordenId: string) =>
+      request<{
+        message: string;
+        itemsEnviados?: number;
+        ronda?: number;
+      }>(`/operaciones/ordenes/${ordenId}/enviar-cocina`, {
+        method: 'POST',
+      }),
     descuentoOrden: (ordenId: string, data: AutorizarDescuentoInput) =>
       request<OrdenResponse>(`/operaciones/ordenes/${ordenId}/descuento`, {
         method: 'POST',
@@ -570,15 +581,39 @@ export const api = {
       request<PagoItem>('/operaciones/pagos', { method: 'POST', body: data }),
   },
   cocina: {
-    pendientes: () => request<OrdenResponse[]>('/cocina/pendientes'),
+    tickets: () => request<OrdenResponse[]>('/cocina/tickets'),
+    pendientes: () => request<OrdenResponse[]>('/cocina/tickets'),
     actualizarEstado: (detalleId: string, estado: string) =>
       request<DetalleOrdenItem>(`/cocina/detalles/${detalleId}/estado`, {
         method: 'PATCH',
         body: { estado },
       }),
+    bumpRonda: (ordenId: string, ronda: number) =>
+      request<{ bumped: number }>(`/cocina/tickets/${ordenId}/rondas/${ronda}/bump`, {
+        method: 'POST',
+      }),
   },
   configuracion: {
     zonas: () => request<Zona[]>('/configuracion/zonas'),
+    crearZona: (data: { nombre: string; orden?: number }) =>
+      request<Zona>('/configuracion/zonas', {
+        method: 'POST',
+        body: data,
+      }),
+    eliminarZona: (id: number) =>
+      request<{ id: number }>(`/configuracion/zonas/${id}`, {
+        method: 'DELETE',
+      }),
+    mesas: () => request<Mesa[]>('/configuracion/mesas'),
+    crearMesa: (data: { numeroMesa: string; zonaId: number; capacidad?: number }) =>
+      request<Mesa>('/configuracion/mesas', {
+        method: 'POST',
+        body: data,
+      }),
+    eliminarMesa: (id: number) =>
+      request<{ id: number }>(`/configuracion/mesas/${id}`, {
+        method: 'DELETE',
+      }),
     roles: () => request<RolInfo[]>('/configuracion/roles'),
     personal: () => request<PersonalInfo[]>('/configuracion/personal'),
     turnos: {

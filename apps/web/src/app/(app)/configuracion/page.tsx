@@ -20,6 +20,8 @@ import {
   Check,
   ExternalLink,
   RefreshCw,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import { formatMXN } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -41,6 +43,12 @@ export default function ConfiguracionPage() {
   const [montoApertura, setMontoApertura] = useState('500');
   const [efectivoContado, setEfectivoContado] = useState('');
   const [loading, setLoading] = useState(true);
+  const [nuevaZonaNombre, setNuevaZonaNombre] = useState('');
+  const [nuevaMesaForm, setNuevaMesaForm] = useState({
+    numeroMesa: '',
+    zonaId: 0,
+    capacidad: '4',
+  });
 
   const canViewBilling = user?.rol === 'admin' || user?.rol === 'gerente';
   const canManageBilling = user?.rol === 'admin';
@@ -56,6 +64,9 @@ export default function ConfiguracionPage() {
         canViewBilling ? api.billing.status().catch(() => null) : Promise.resolve(null),
       ]);
       setZonas(z);
+      if (z.length > 0) {
+        setNuevaMesaForm((prev) => ({ ...prev, zonaId: prev.zonaId || z[0].id }));
+      }
       setPersonal(p);
       setRoles(r);
       setTurnoActivo(t);
@@ -177,6 +188,59 @@ export default function ConfiguracionPage() {
       toast.error(msg);
     } finally {
       setBillingLoading(false);
+    }
+  };
+
+  const handleCrearZonaConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nuevaZonaNombre.trim()) return;
+    try {
+      await api.configuracion.crearZona({
+        nombre: nuevaZonaNombre.trim(),
+        orden: zonas.length + 1,
+      });
+      setNuevaZonaNombre('');
+      toast.success('Zona agregada correctamente');
+      await cargarDatos();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al crear zona');
+    }
+  };
+
+  const handleEliminarZonaConfig = async (zonaId: number, nombre: string) => {
+    try {
+      await api.configuracion.eliminarZona(zonaId);
+      toast.success(`Zona "${nombre}" eliminada`);
+      await cargarDatos();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo eliminar la zona');
+    }
+  };
+
+  const handleCrearMesaConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nuevaMesaForm.numeroMesa.trim() || !nuevaMesaForm.zonaId) return;
+    try {
+      await api.configuracion.crearMesa({
+        numeroMesa: nuevaMesaForm.numeroMesa.trim(),
+        zonaId: Number(nuevaMesaForm.zonaId),
+        capacidad: Number(nuevaMesaForm.capacidad) || 4,
+      });
+      setNuevaMesaForm((prev) => ({ ...prev, numeroMesa: '' }));
+      toast.success('Mesa agregada correctamente');
+      await cargarDatos();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al crear mesa');
+    }
+  };
+
+  const handleEliminarMesaConfig = async (mesaId: number, numeroMesa: string) => {
+    try {
+      await api.configuracion.eliminarMesa(mesaId);
+      toast.success(`Mesa ${numeroMesa} eliminada`);
+      await cargarDatos();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo eliminar la mesa');
     }
   };
 
@@ -331,23 +395,98 @@ export default function ConfiguracionPage() {
           )}
 
           {tab === 'zonas' && (
-            <div>
+            <div className="space-y-6">
+              {/* Barra superior de acciones rápidas para Zonas y Mesas */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <form onSubmit={handleCrearZonaConfig} className="card space-y-3">
+                  <h3 className="text-sm font-semibold flex items-center gap-2">
+                    <Plus size={15} /> Agregar Nueva Zona
+                  </h3>
+                  <div className="flex gap-2">
+                    <input
+                      required
+                      value={nuevaZonaNombre}
+                      onChange={(e) => setNuevaZonaNombre(e.target.value)}
+                      placeholder="Ej. Terraza, Salón, Jardín..."
+                      className="input flex-1"
+                    />
+                    <button type="submit" className="btn btn-primary text-xs shrink-0">
+                      Crear Zona
+                    </button>
+                  </div>
+                </form>
+
+                <form onSubmit={handleCrearMesaConfig} className="card space-y-3">
+                  <h3 className="text-sm font-semibold flex items-center gap-2">
+                    <Plus size={15} /> Agregar Nueva Mesa
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <select
+                      value={nuevaMesaForm.zonaId}
+                      onChange={(e) =>
+                        setNuevaMesaForm({ ...nuevaMesaForm, zonaId: Number(e.target.value) })
+                      }
+                      className="input"
+                    >
+                      {zonas.map((z) => (
+                        <option key={z.id} value={z.id}>
+                          {z.nombre}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      required
+                      value={nuevaMesaForm.numeroMesa}
+                      onChange={(e) =>
+                        setNuevaMesaForm({ ...nuevaMesaForm, numeroMesa: e.target.value })
+                      }
+                      placeholder="Clave (ej. T-04)"
+                      className="input"
+                    />
+                    <input
+                      type="number"
+                      min="1"
+                      max="30"
+                      value={nuevaMesaForm.capacidad}
+                      onChange={(e) =>
+                        setNuevaMesaForm({ ...nuevaMesaForm, capacidad: e.target.value })
+                      }
+                      placeholder="Personas"
+                      className="input"
+                    />
+                    <button type="submit" className="btn btn-primary text-xs">
+                      Crear Mesa
+                    </button>
+                  </div>
+                </form>
+              </div>
+
               {zonas.map((zona) => (
                 <div key={zona.id} className="card" style={{ marginBottom: '1rem' }}>
-                  <h3 style={{ fontWeight: 600, marginBottom: '0.75rem' }}>{zona.nombre}</h3>
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 style={{ fontWeight: 600 }}>{zona.nombre}</h3>
+                    <button
+                      type="button"
+                      onClick={() => void handleEliminarZonaConfig(zona.id, zona.nombre)}
+                      className="flex items-center gap-1 rounded-lg bg-red-500/15 px-2.5 py-1 text-xs font-medium text-red-300 hover:bg-red-500/25"
+                    >
+                      <Trash2 size={13} /> Eliminar zona {zona.nombre}
+                    </button>
+                  </div>
                   <div
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(115px, 1fr))',
                       gap: '0.5rem',
                     }}
                   >
                     {zona.mesas?.map((mesa) => (
                       <div
                         key={mesa.id}
+                        className="relative group"
                         style={{
-                          padding: '0.5rem',
-                          borderRadius: '0.375rem',
+                          padding: '0.625rem 0.5rem',
+                          borderRadius: '0.5rem',
                           backgroundColor: 'var(--bg-tertiary)',
                           textAlign: 'center',
                           fontSize: '0.8125rem',
@@ -360,8 +499,15 @@ export default function ConfiguracionPage() {
                             color: 'var(--text-muted)',
                           }}
                         >
-                          Cap: {mesa.capacidad}
+                          {mesa.capacidad} personas
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleEliminarMesaConfig(mesa.id, mesa.numeroMesa)}
+                          className="mt-1.5 inline-flex items-center gap-1 rounded bg-red-500/15 px-2 py-0.5 text-[10px] text-red-300 hover:bg-red-500/30"
+                        >
+                          <Trash2 size={10} /> Quitar
+                        </button>
                       </div>
                     ))}
                   </div>

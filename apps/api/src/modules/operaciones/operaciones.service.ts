@@ -46,7 +46,7 @@ export class OperacionesService {
   async findAllMesas() {
     return this.prisma.withTenant(async (tx) => {
       return tx.mesa.findMany({
-        where: { deletedAt: null },
+        where: { deletedAt: null, zona: { activa: true } },
         include: { zona: true },
         orderBy: { numeroMesa: 'asc' },
       });

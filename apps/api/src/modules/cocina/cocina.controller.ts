@@ -7,7 +7,17 @@ import { AuthenticatedRequest } from '../../common/interfaces/authenticated-requ
 
 export class UpdateEstadoDetalleDto {
   @IsString()
-  @IsIn(['PENDIENTE', 'PREPARANDO', 'LISTO', 'SERVIDO'])
+  @IsIn([
+    'PENDIENTE',
+    'PREPARANDO',
+    'LISTO',
+    'SERVIDO',
+    'pendiente',
+    'preparando',
+    'listo',
+    'servido',
+    'entregado',
+  ])
   estado: string;
 }
 
@@ -19,6 +29,12 @@ export class CocinaController {
   @RequirePermissions('cocina:ver')
   @Get('tickets')
   getTickets() {
+    return this.cocinaService.getTicketsActivos();
+  }
+
+  @RequirePermissions('cocina:ver')
+  @Get('pendientes')
+  getPendientes() {
     return this.cocinaService.getTicketsActivos();
   }
 

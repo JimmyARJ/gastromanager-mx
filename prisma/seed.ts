@@ -262,11 +262,11 @@ async function main() {
         data: {
           tenantId: tenant.id,
           nombre: 'Tortilla Taquera de Maíz',
-          unidadMedida: 'pza',
-          stockActual: new Decimal('450.0000'),
-          stockMinimo: new Decimal('100.0000'),
-          costoUnitario: new Decimal('0.8500'),
-          costoPromedio: new Decimal('0.8500'),
+          unidadMedida: 'kg',
+          stockActual: new Decimal('25.0000'),
+          stockMinimo: new Decimal('5.0000'),
+          costoUnitario: new Decimal('22.0000'),
+          costoPromedio: new Decimal('22.0000'),
           activo: true,
         },
       });
@@ -312,7 +312,7 @@ async function main() {
               tenantId: tenant.id,
               productoId: prodPastor.id,
               insumoId: tortilla.id,
-              cantidadRequerida: new Decimal('2.0000'),
+              cantidadRequerida: new Decimal('0.0600'),
               mermaEsperadaPct: new Decimal('0.00'),
             },
           ],
@@ -323,6 +323,48 @@ async function main() {
         });
       }
       console.log('✅ Inventario Demo: 3 insumos, 1 proveedor y receta de Taco al Pastor');
+    } else {
+      // Asegurar que la Tortilla Taquera de Maíz esté en kilos (kg) y no por pieza
+      const tortillaExistente = existingInsumos.find((i) =>
+        i.nombre.toLowerCase().includes('tortilla'),
+      );
+      if (tortillaExistente && tortillaExistente.unidadMedida === 'pza') {
+        await tx.insumo.update({
+          where: { id: tortillaExistente.id },
+          data: {
+            unidadMedida: 'kg',
+            stockActual: new Decimal('25.0000'),
+            stockMinimo: new Decimal('5.0000'),
+            costoUnitario: new Decimal('22.0000'),
+            costoPromedio: new Decimal('22.0000'),
+          },
+        });
+        await tx.receta.updateMany({
+          where: { tenantId: tenant.id, insumoId: tortillaExistente.id },
+          data: { cantidadRequerida: new Decimal('0.0600') },
+        });
+        console.log('✅ Tortilla Taquera de Maíz actualizada a unidad en kilos (kg)');
+      }
+    }
+
+    // Sincronizar platillos de órdenes abiertas que hayan quedado sin enviadoACocina
+    const ordenesAbiertas = await tx.orden.findMany({
+      where: { tenantId: tenant.id, estatus: 'abierta' },
+      select: { id: true },
+    });
+    if (ordenesAbiertas.length > 0) {
+      await tx.detalleOrden.updateMany({
+        where: {
+          ordenId: { in: ordenesAbiertas.map((o) => o.id) },
+          enviadoACocina: false,
+        },
+        data: {
+          enviadoACocina: true,
+          horaEnviado: new Date(),
+          ronda: 1,
+          estado: 'PENDIENTE',
+        },
+      });
     }
   });
 

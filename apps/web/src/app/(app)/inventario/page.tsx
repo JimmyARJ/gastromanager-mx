@@ -28,6 +28,12 @@ import {
   Sparkles,
   CheckCircle2,
 } from 'lucide-react';
+import {
+  formatCantidad,
+  formatCantidadConUnidad,
+  formatCosto,
+  formatUnidadHumana,
+} from '@/lib/utils';
 
 type InventarioTab = 'insumos' | 'compras' | 'conteo' | 'recetas' | 'reportes';
 
@@ -68,9 +74,9 @@ export default function InventarioPage() {
   const [nuevoInsumo, setNuevoInsumo] = useState({
     nombre: '',
     unidadMedida: 'kg' as UnidadMedida,
-    stockMinimo: '1.0000',
-    stockInicial: '0.0000',
-    costoUnitario: '0.0000',
+    stockMinimo: '1',
+    stockInicial: '0',
+    costoUnitario: '0',
   });
 
   // Merma / Ajuste modal state
@@ -136,7 +142,7 @@ export default function InventarioPage() {
       setLockedFeature(null);
       const mapConteo: Record<number, string> = {};
       for (const item of list) {
-        mapConteo[item.id] = item.stockActual;
+        mapConteo[item.id] = formatCantidad(item.stockActual);
       }
       setConteoValores(mapConteo);
     } catch (err) {
@@ -186,8 +192,8 @@ export default function InventarioPage() {
       setRecetaDraft(
         rec.ingredientes.map((ing) => ({
           insumoId: ing.insumoId,
-          cantidadRequerida: ing.cantidadRequerida,
-          mermaEsperadaPct: ing.mermaEsperadaPct,
+          cantidadRequerida: formatCantidad(ing.cantidadRequerida),
+          mermaEsperadaPct: formatCantidad(ing.mermaEsperadaPct),
         })),
       );
     } catch (err) {
@@ -255,9 +261,9 @@ export default function InventarioPage() {
       setNuevoInsumo({
         nombre: '',
         unidadMedida: 'kg',
-        stockMinimo: '1.0000',
-        stockInicial: '0.0000',
-        costoUnitario: '0.0000',
+        stockMinimo: '1',
+        stockInicial: '0',
+        costoUnitario: '0',
       });
       setSuccessMsg('Insumo registrado correctamente.');
       await loadInsumos(soloStockBajo);
@@ -297,9 +303,9 @@ export default function InventarioPage() {
   const handleDescargarPlantillaCsv = () => {
     const contenido = [
       'nombre,unidadMedida,stockMinimo,costoUnitario,stockInicial',
-      'Carne al Pastor,kg,5.0000,145.5000,20.0000',
-      'Tortilla de Maiz,pza,50.0000,1.2000,300.0000',
-      'Aguacate Hass,kg,3.0000,68.0000,12.0000',
+      'Carne al Pastor,kg,5,145.5,20',
+      'Tortilla Taquera de Maiz,kg,5,22,25',
+      'Aguacate Hass,kg,3,68,12',
     ].join('\n');
     const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -814,7 +820,9 @@ export default function InventarioPage() {
                             )}
                             {ins.nombre}
                           </td>
-                          <td className="py-2.5 px-3 uppercase">{ins.unidadMedida}</td>
+                          <td className="py-2.5 px-3 capitalize">
+                            {formatUnidadHumana(ins.unidadMedida, ins.stockActual)} ({ins.unidadMedida})
+                          </td>
                           <td
                             className={`py-2.5 px-3 font-semibold ${
                               negativo
@@ -824,11 +832,17 @@ export default function InventarioPage() {
                                   : 'text-emerald-400'
                             }`}
                           >
-                            {ins.stockActual}
+                            {formatCantidadConUnidad(ins.stockActual, ins.unidadMedida)}
                           </td>
-                          <td className="py-2.5 px-3 text-zinc-400">{ins.stockMinimo}</td>
-                          <td className="py-2.5 px-3">${ins.costoPromedio}</td>
-                          <td className="py-2.5 px-3 font-medium">${ins.valorInventario}</td>
+                          <td className="py-2.5 px-3 text-zinc-400">
+                            {formatCantidadConUnidad(ins.stockMinimo, ins.unidadMedida)}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {formatCosto(ins.costoPromedio)} / {ins.unidadMedida}
+                          </td>
+                          <td className="py-2.5 px-3 font-medium">
+                            {formatCosto(ins.valorInventario)}
+                          </td>
                           <td className="py-2.5 px-3 text-right space-x-2">
                             <button
                               type="button"
@@ -836,7 +850,7 @@ export default function InventarioPage() {
                                 setAccionModal({
                                   tipo: 'merma',
                                   insumo: ins,
-                                  cantidad: '1.0000',
+                                  cantidad: '1',
                                   motivo: 'CADUCIDAD',
                                 })
                               }
@@ -850,7 +864,7 @@ export default function InventarioPage() {
                                 setAccionModal({
                                   tipo: 'ajuste',
                                   insumo: ins,
-                                  cantidad: '1.0000',
+                                  cantidad: '1',
                                   motivo: 'Ajuste manual auditado',
                                 })
                               }
@@ -976,8 +990,8 @@ export default function InventarioPage() {
                         ...nuevaCompra.detalles,
                         {
                           insumoId: insumos[0].id,
-                          cantidad: '1.0000',
-                          costoUnitario: '10.0000',
+                          cantidad: '1',
+                          costoUnitario: '10',
                         },
                       ],
                     });
@@ -1151,12 +1165,16 @@ export default function InventarioPage() {
                 return (
                   <tr key={ins.id} className="border-b border-zinc-800/60">
                     <td className="py-2 px-3 font-medium">{ins.nombre}</td>
-                    <td className="py-2 px-3 uppercase">{ins.unidadMedida}</td>
-                    <td className="py-2 px-3">{ins.stockActual}</td>
+                    <td className="py-2 px-3 capitalize">
+                      {formatUnidadHumana(ins.unidadMedida, ins.stockActual)}
+                    </td>
+                    <td className="py-2 px-3">
+                      {formatCantidadConUnidad(ins.stockActual, ins.unidadMedida)}
+                    </td>
                     <td className="py-2 px-3 max-w-[160px]">
                       <input
                         className="input py-1 text-xs"
-                        value={conteoValores[ins.id] ?? ins.stockActual}
+                        value={conteoValores[ins.id] ?? formatCantidad(ins.stockActual)}
                         onChange={(e) =>
                           setConteoValores({
                             ...conteoValores,
@@ -1174,7 +1192,8 @@ export default function InventarioPage() {
                             : 'text-zinc-500'
                       }`}
                     >
-                      {diff > 0 ? `+${diff.toFixed(4)}` : diff.toFixed(4)}
+                      {diff > 0 ? `+${formatCantidad(diff)}` : formatCantidad(diff)}{' '}
+                      {formatUnidadHumana(ins.unidadMedida, diff)}
                     </td>
                   </tr>
                 );
@@ -1240,8 +1259,8 @@ export default function InventarioPage() {
                     ...recetaDraft,
                     {
                       insumoId: insumos[0].id,
-                      cantidadRequerida: '0.1000',
-                      mermaEsperadaPct: '0.00',
+                      cantidadRequerida: '0.1',
+                      mermaEsperadaPct: '0',
                     },
                   ]);
                 }}
@@ -1265,7 +1284,7 @@ export default function InventarioPage() {
                   >
                     {insumos.map((i) => (
                       <option key={i.id} value={i.id}>
-                        {i.nombre} ({i.unidadMedida} · ${i.costoPromedio})
+                        {i.nombre} ({formatUnidadHumana(i.unidadMedida)} · {formatCosto(i.costoPromedio)})
                       </option>
                     ))}
                   </select>
