@@ -720,6 +720,11 @@ export const api = {
         method: 'POST',
         body: data,
       }),
+    actualizarInsumo: (id: number, data: { stockMinimo?: string }) =>
+      request<InsumoItem>(`/inventario/insumos/${id}`, {
+        method: 'PATCH',
+        body: data,
+      }),
     importarCsv: (csvContent: string, aplicar = true) =>
       request<{
         preview: boolean;

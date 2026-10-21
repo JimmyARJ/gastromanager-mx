@@ -446,6 +446,31 @@ export default function InventarioPage() {
     }
   };
 
+  // Umbral configurable de "stock bajo" por insumo (se edita en la pestaña Conteo Físico)
+  const [umbralValores, setUmbralValores] = useState<Record<number, string>>({});
+
+  const handleGuardarUmbral = async (ins: InsumoItem) => {
+    const valor = (umbralValores[ins.id] ?? '').trim();
+    if (valor === '' || !/^\d+(\.\d{1,4})?$/.test(valor)) {
+      setErrorMsg('El aviso de stock bajo debe ser un número positivo (ej. 5 o 2.5).');
+      return;
+    }
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await api.inventario.actualizarInsumo(ins.id, { stockMinimo: valor });
+      setSuccessMsg(`Aviso de stock bajo de ${ins.nombre} actualizado a ${valor}.`);
+      setUmbralValores((prev) => {
+        const copy = { ...prev };
+        delete copy[ins.id];
+        return copy;
+      });
+      await loadInsumos(soloStockBajo);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'No se pudo guardar el aviso de stock');
+    }
+  };
+
   const handleGuardarConteoFisico = async () => {
     setSavingConteo(true);
     setErrorMsg('');
@@ -1128,6 +1153,10 @@ export default function InventarioPage() {
               <p className="text-xs text-zinc-400">
                 Captura la existencia física real. El servidor generará movimientos AJUSTE auditados por la diferencia.
               </p>
+              <p className="text-xs text-zinc-500 mt-1">
+                Estado: <strong className="text-emerald-300">Disponible</strong> · <strong className="text-amber-300">Stock bajo</strong> cuando
+                queda igual o menos que tu aviso configurable · <strong className="text-red-300">Agotado</strong> cuando llega a 0.
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <input
@@ -1153,6 +1182,8 @@ export default function InventarioPage() {
                 <th className="py-2 px-3">Insumo</th>
                 <th className="py-2 px-3">Unidad</th>
                 <th className="py-2 px-3">Existencia en Sistema</th>
+                <th className="py-2 px-3">Estado</th>
+                <th className="py-2 px-3">Avisar como "bajo" cuando quede</th>
                 <th className="py-2 px-3">Conteo Físico Real</th>
                 <th className="py-2 px-3">Diferencia Estimada</th>
               </tr>
@@ -1170,6 +1201,49 @@ export default function InventarioPage() {
                     </td>
                     <td className="py-2 px-3">
                       {formatCantidadConUnidad(ins.stockActual, ins.unidadMedida)}
+                    </td>
+                    <td className="py-2 px-3">
+                      {(() => {
+                        const stock = Number(ins.stockActual);
+                        const minimo = Number(ins.stockMinimo);
+                        const estado =
+                          stock <= 0
+                            ? { txt: 'Agotado', cls: 'bg-red-500/15 text-red-300 border-red-500/30' }
+                            : stock <= minimo
+                              ? { txt: 'Stock bajo', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' }
+                              : { txt: 'Disponible', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+                        return <span className={`badge ${estado.cls}`}>{estado.txt}</span>;
+                      })()}
+                    </td>
+                    <td className="py-2 px-3">
+                      <div className="flex items-center gap-2">
+                        <input
+                          className="input text-xs w-20"
+                          inputMode="decimal"
+                          value={umbralValores[ins.id] ?? formatCantidad(ins.stockMinimo)}
+                          onChange={(e) =>
+                            setUmbralValores({ ...umbralValores, [ins.id]: e.target.value })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void handleGuardarUmbral(ins);
+                            }
+                          }}
+                        />
+                        <span className="text-zinc-400 capitalize">
+                          {formatUnidadHumana(ins.unidadMedida, ins.stockMinimo)}
+                        </span>
+                        {umbralValores[ins.id] !== undefined && (
+                          <button
+                            type="button"
+                            onClick={() => void handleGuardarUmbral(ins)}
+                            className="btn btn-secondary text-xs py-1 px-2"
+                          >
+                            Guardar
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2 px-3 w-32">
                       <input
@@ -1269,6 +1343,34 @@ export default function InventarioPage() {
                 <Plus size={14} /> Agregar Insumo
               </button>
             </div>
+
+            {recetaDraft.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/20 p-6 text-center space-y-3">
+                <p className="text-sm font-medium">Este platillo aún no tiene receta</p>
+                <p className="text-xs text-zinc-400">
+                  Agrega los insumos que lleva cada porción para calcular su costo y descontar el inventario al vender.
+                </p>
+                <button
+                  type="button"
+                  disabled={insumos.length === 0}
+                  onClick={() =>
+                    setRecetaDraft([
+                      { insumoId: insumos[0].id, cantidadRequerida: '0.1', mermaEsperadaPct: '0' },
+                    ])
+                  }
+                  className="btn btn-primary text-xs"
+                >
+                  <Plus size={14} /> Crear receta
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-12 gap-2 text-xs text-zinc-400 px-1">
+                <span className="col-span-5">Ingrediente</span>
+                <span className="col-span-3">Cantidad por porción</span>
+                <span className="col-span-3">Merma %</span>
+                <span className="col-span-1" />
+              </div>
+            )}
 
             <div className="space-y-2">
               {recetaDraft.map((row, idx) => (
