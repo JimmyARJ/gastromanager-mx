@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { InventarioService, StockBajoAlert } from '../inventario/inventario.service';
 import {
   CreateOrdenDto,
   DetalleOrdenItemDto,
@@ -39,6 +40,7 @@ export class OperacionesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
+    private readonly inventario: InventarioService,
   ) {}
 
   async findAllMesas() {
@@ -393,7 +395,13 @@ export class OperacionesService {
 
       const pendientes = orden.detalles.filter((d) => !d.horaEnviado);
       if (pendientes.length === 0) {
-        return { emitted: false as const, tenantId, count: 0, ronda: 0 };
+        return {
+          emitted: false as const,
+          tenantId,
+          count: 0,
+          ronda: 0,
+          alerts: [] as StockBajoAlert[],
+        };
       }
 
       const enviados = orden.detalles.filter((d) => Boolean(d.horaEnviado));
@@ -410,7 +418,27 @@ export class OperacionesService {
         },
       });
 
-      return { emitted: true as const, tenantId, count: result.count, ronda: nuevaRonda };
+      const alerts = await this.inventario.consumirRecetasOrdenEnTx(
+        tx,
+        tenantId,
+        id,
+        orden.folio,
+        nuevaRonda,
+        pendientes.map((d) => ({
+          id: d.id,
+          productoId: d.productoId,
+          cantidad: d.cantidad,
+        })),
+        orden.meseroId,
+      );
+
+      return {
+        emitted: true as const,
+        tenantId,
+        count: result.count,
+        ronda: nuevaRonda,
+        alerts,
+      };
     });
 
     if (!outcome.emitted) {
@@ -422,10 +450,22 @@ export class OperacionesService {
       ordenId: id.toString(),
       ronda: outcome.ronda,
     });
+
+    for (const alert of outcome.alerts) {
+      this.realtime.emit(outcome.tenantId, 'inventario.stock_bajo', {
+        insumoId: alert.insumoId,
+        nombre: alert.nombre,
+        unidadMedida: alert.unidadMedida,
+        stockActual: alert.stockActual,
+        stockMinimo: alert.stockMinimo,
+      });
+    }
+
     return {
       message: 'Orden enviada a cocina',
       itemsEnviados: outcome.count,
       ronda: outcome.ronda,
+      alertasStockBajo: outcome.alerts,
     };
   }
 
@@ -483,7 +523,10 @@ export class OperacionesService {
   async cancelarOrden(ordenId: bigint | string, dto: CancelarOrdenDto, userId: number) {
     const id = typeof ordenId === 'string' ? BigInt(ordenId) : ordenId;
     const outcome = await this.prisma.withTenant(async (tx, tenantId) => {
-      const orden = await tx.orden.findUnique({ where: { id } });
+      const orden = await tx.orden.findUnique({
+        where: { id },
+        include: { detalles: true },
+      });
       if (!orden || orden.estatus === 'cerrada' || orden.estatus === 'cancelada') {
         throw new ConflictException('ORDEN_NO_CANCELABLE');
       }
@@ -498,6 +541,22 @@ export class OperacionesService {
         userId,
         dto.pinSupervisor,
         'ordenes:cancelar',
+      );
+
+      await this.inventario.procesarCancelacionOrdenEnTx(
+        tx,
+        tenantId,
+        id,
+        orden.folio,
+        orden.detalles.map((d) => ({
+          id: d.id,
+          productoId: d.productoId,
+          cantidad: d.cantidad,
+          enviadoACocina: d.enviadoACocina,
+          estado: d.estado,
+        })),
+        dto.motivo,
+        autorizadorId,
       );
 
       const res = await tx.orden.update({
