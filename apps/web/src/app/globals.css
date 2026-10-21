@@ -102,6 +102,86 @@
   }
 }
 
+@layer components {
+  /* Tarjeta / recuadro: da límites visibles a formularios y secciones */
+  .card {
+    background-color: var(--card);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 1rem;
+  }
+
+  /* Campos de formulario con marco visible y foco claro */
+  .input {
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--foreground);
+    min-width: 0;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+  }
+  .input::placeholder {
+    color: var(--muted-foreground);
+  }
+  .input:hover {
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+  .input:focus {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+  }
+
+  /* Botones: marco definido para ver dónde inicia y termina */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, transform 0.1s;
+  }
+  .btn:active {
+    transform: scale(0.98);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+    border-color: var(--primary);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: #e4e4e7;
+  }
+  .btn-secondary {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: var(--foreground);
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.12);
+  }
+
+  /* Etiquetas de estado / rol */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem 0.625rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+}
 @layer utilities {
   /* Panel flotante estilo macOS / iOS */
   .glass {
