@@ -50,6 +50,8 @@ export interface Producto {
   precio: string;
   categoriaId: number;
   disponible: boolean;
+  stockEstimado?: number | null;
+  stockStatus?: 'disponible' | 'pocas_piezas' | 'agotado';
 }
 
 export interface Zona {
@@ -545,6 +547,7 @@ export const api = {
   },
   operaciones: {
     mesas: () => request<Mesa[]>('/operaciones/mesas'),
+    ordenesActivas: () => request<OrdenResponse[]>('/operaciones/ordenes-activas'),
     updateMesa: (id: number, estado: string) =>
       request<Mesa>(`/operaciones/mesas/${id}`, { method: 'PATCH', body: { estado } }),
     crearOrden: (data: CreateOrdenInput) =>

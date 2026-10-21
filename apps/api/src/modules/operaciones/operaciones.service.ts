@@ -223,6 +223,21 @@ export class OperacionesService {
     });
   }
 
+  async findAllOrdenesAbiertas() {
+    return this.prisma.withTenant(async (tx) => {
+      return tx.orden.findMany({
+        where: { estatus: 'abierta' },
+        include: {
+          mesa: { include: { zona: true } },
+          mesero: { select: { id: true, nombreCompleto: true, username: true } },
+          detalles: { include: { producto: true } },
+          pagos: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+  }
+
   async addDetalleToOrden(ordenId: bigint, detalles: DetalleOrdenItemDto[]) {
     return this.prisma.withTenant(async (tx, tenantId) => {
       const orden = await tx.orden.findUnique({

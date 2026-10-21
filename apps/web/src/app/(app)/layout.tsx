@@ -83,6 +83,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const visibleNavItems = navItems.filter((item) => {
+    if (user?.rol === 'mesero') {
+      if (item.href === '/inventario') return false;
+      if (item.href === '/configuracion') return false;
+    }
+    return true;
+  });
+
   return (
     <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
       <aside
@@ -138,7 +146,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav style={{ flex: 1, padding: '0.75rem 0.5rem' }}>
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const isActive = pathname === item.href || pathname?.startsWith(item.href + '/');
             return (
               <Link
@@ -195,7 +203,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 flexShrink: 0,
               }}
             >
-              {user.nombreCompleto?.charAt(0).toUpperCase() || '?'}
+              {user.nombreCompleto?.charAt(0).toUpperCase() ||
+                user.username?.charAt(0).toUpperCase() ||
+                '?'}
             </div>
             <div style={{ overflow: 'hidden' }}>
               <div
@@ -208,7 +218,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   textOverflow: 'ellipsis',
                 }}
               >
-                {user.nombreCompleto}
+                {user.nombreCompleto || user.username}
               </div>
               <div
                 style={{

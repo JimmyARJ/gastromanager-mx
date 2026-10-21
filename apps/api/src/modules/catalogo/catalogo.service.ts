@@ -79,7 +79,7 @@ export class CatalogoService {
 
   async findAllProductos(categoriaId?: number) {
     return this.prisma.withTenant(async (tx) => {
-      return tx.producto.findMany({
+      const prods = await tx.producto.findMany({
         where: {
           disponible: true,
           deletedAt: null,
@@ -92,8 +92,39 @@ export class CatalogoService {
               grupo: { include: { opciones: { where: { activa: true } } } },
             },
           },
+          recetas: {
+            include: {
+              insumo: true,
+            },
+          },
         },
         orderBy: [{ categoria: { orden: 'asc' } }, { orden: 'asc' }],
+      });
+
+      return prods.map((p) => {
+        let stockEstimado: number | null = null;
+        if (p.recetas && p.recetas.length > 0) {
+          const porciones = p.recetas.map((r) => {
+            const stockInsumo = Number(r.insumo.stockActual);
+            const req = Number(r.cantidadRequerida);
+            if (req <= 0) return 9999;
+            return Math.floor(stockInsumo / req);
+          });
+          stockEstimado = Math.max(0, Math.min(...porciones));
+        }
+
+        let stockStatus: 'disponible' | 'pocas_piezas' | 'agotado' = 'disponible';
+        if (!p.disponible || (stockEstimado !== null && stockEstimado <= 0)) {
+          stockStatus = 'agotado';
+        } else if (stockEstimado !== null && stockEstimado <= 10) {
+          stockStatus = 'pocas_piezas';
+        }
+
+        return {
+          ...p,
+          stockEstimado,
+          stockStatus,
+        };
       });
     });
   }

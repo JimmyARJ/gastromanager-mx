@@ -37,6 +37,7 @@ function getEstadoActual(d: DetalleOrdenItem): string {
 
 export default function CocinaPage() {
   const { user } = useAuth();
+  const isMesero = user?.rol === 'mesero';
   const [ordenes, setOrdenes] = useState<OrdenResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorSync, setErrorSync] = useState(false);
@@ -131,6 +132,24 @@ export default function CocinaPage() {
     }
   };
 
+  const handleEntregarListosOrden = async (orden: OrdenResponse) => {
+    const listos = orden.detalles.filter((d) => getEstadoActual(d) === 'LISTO');
+    if (listos.length === 0) return;
+    setUpdatingId(orden.id);
+    try {
+      for (const d of listos) {
+        await api.cocina.actualizarEstado(d.id, 'SERVIDO');
+      }
+      toast.success(`Platillos de ${orden.folio} entregados a la mesa`);
+      await cargarPendientes();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al entregar platillos';
+      toast.error(msg);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   const getTiempoMinutos = (createdAt: string) => {
     const diff = now - new Date(createdAt).getTime();
     return Math.max(0, Math.floor(diff / 60000));
@@ -153,10 +172,13 @@ export default function CocinaPage() {
           </div>
           <div>
             <h1 className="text-xl font-bold tracking-tight text-foreground">
-              KDS — Pantalla de Cocina
+              {isMesero ? 'Estatus de Cocina y Entregas' : 'KDS — Pantalla de Cocina'}
             </h1>
             <p className="text-xs text-muted-foreground">
-              {ordenes.length} {ordenes.length === 1 ? 'comanda activa' : 'comandas activas'} · Toca cada platillo para avanzar su estado
+              {ordenes.length} {ordenes.length === 1 ? 'comanda activa' : 'comandas activas'} ·{' '}
+              {isMesero
+                ? 'Monitorea el estatus de tus órdenes y márcalas como entregadas al servirlas'
+                : 'Toca cada platillo para avanzar su estado'}
             </p>
           </div>
         </div>
@@ -293,24 +315,55 @@ export default function CocinaPage() {
                           </span>
                         </div>
 
-                        {NEXT_ESTADO[estado] && (
-                          <button
-                            type="button"
-                            disabled={isUpdating}
-                            onClick={() => void avanzarEstado(detalle.id, estado)}
-                            className={cn(
-                              'touch-action flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition-all disabled:opacity-50',
-                              estado === 'PENDIENTE' &&
-                                'bg-blue-600 hover:bg-blue-500 text-white',
-                              estado === 'PREPARANDO' &&
-                                'bg-emerald-600 hover:bg-emerald-500 text-white',
-                              estado === 'LISTO' &&
-                                'bg-white/10 hover:bg-white/20 text-foreground',
+                        {isMesero ? (
+                          <div className="pt-1">
+                            {estado === 'PENDIENTE' && (
+                              <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 py-1.5 px-2 text-center text-xs text-amber-300 font-medium">
+                                ⏳ En espera en cocina
+                              </div>
                             )}
-                          >
-                            {isUpdating && <Loader2 size={14} className="animate-spin" />}
-                            {ACTION_LABEL[estado]}
-                          </button>
+                            {estado === 'PREPARANDO' && (
+                              <div className="rounded-lg bg-blue-500/10 border border-blue-500/20 py-1.5 px-2 text-center text-xs text-blue-300 font-medium animate-pulse">
+                                🔥 Cocinando...
+                              </div>
+                            )}
+                            {estado === 'LISTO' && (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() => void avanzarEstado(detalle.id, estado)}
+                                className="touch-action flex w-full items-center justify-center gap-1.5 rounded-xl py-2 px-3 text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-black shadow-md shadow-emerald-500/20 transition-all"
+                              >
+                                {isUpdating && <Loader2 size={14} className="animate-spin" />}
+                                <CheckCircle2 size={14} /> Marcar Entregado
+                              </button>
+                            )}
+                            {estado === 'SERVIDO' && (
+                              <div className="rounded-lg bg-white/5 py-1.5 px-2 text-center text-xs text-muted-foreground font-medium">
+                                ✓ Entregado a comensal
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          NEXT_ESTADO[estado] && (
+                            <button
+                              type="button"
+                              disabled={isUpdating}
+                              onClick={() => void avanzarEstado(detalle.id, estado)}
+                              className={cn(
+                                'touch-action flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition-all disabled:opacity-50',
+                                estado === 'PENDIENTE' &&
+                                  'bg-blue-600 hover:bg-blue-500 text-white',
+                                estado === 'PREPARANDO' &&
+                                  'bg-emerald-600 hover:bg-emerald-500 text-white',
+                                estado === 'LISTO' &&
+                                  'bg-white/10 hover:bg-white/20 text-foreground',
+                              )}
+                            >
+                              {isUpdating && <Loader2 size={14} className="animate-spin" />}
+                              {ACTION_LABEL[estado]}
+                            </button>
+                          )
                         )}
                       </div>
                     );
@@ -318,22 +371,42 @@ export default function CocinaPage() {
                 </div>
 
                 {/* Botón inferior de acción rápida para toda la comanda */}
-                {tieneEnProceso && (
-                  <div className="border-t border-white/10 bg-black/30 p-3">
-                    <button
-                      type="button"
-                      disabled={bumpingOrdenId === orden.id}
-                      onClick={() => void handleBumpOrden(orden)}
-                      className="touch-action flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 py-2.5 text-xs font-bold text-emerald-300 transition-all"
-                    >
-                      {bumpingOrdenId === orden.id ? (
-                        <Loader2 size={14} className="animate-spin" />
-                      ) : (
-                        <CheckCheck size={15} />
-                      )}
-                      Marcar toda la comanda Lista
-                    </button>
-                  </div>
+                {isMesero ? (
+                  orden.detalles.some((d) => getEstadoActual(d) === 'LISTO') && (
+                    <div className="border-t border-white/10 bg-emerald-950/30 p-3">
+                      <button
+                        type="button"
+                        disabled={updatingId === orden.id}
+                        onClick={() => void handleEntregarListosOrden(orden)}
+                        className="touch-action flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 py-2.5 text-xs font-bold text-black shadow-lg shadow-emerald-500/20 transition-all"
+                      >
+                        {updatingId === orden.id ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <CheckCheck size={15} />
+                        )}
+                        Entregar todo lo listo a la mesa
+                      </button>
+                    </div>
+                  )
+                ) : (
+                  tieneEnProceso && (
+                    <div className="border-t border-white/10 bg-black/30 p-3">
+                      <button
+                        type="button"
+                        disabled={bumpingOrdenId === orden.id}
+                        onClick={() => void handleBumpOrden(orden)}
+                        className="touch-action flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 py-2.5 text-xs font-bold text-emerald-300 transition-all"
+                      >
+                        {bumpingOrdenId === orden.id ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <CheckCheck size={15} />
+                        )}
+                        Marcar toda la comanda Lista
+                      </button>
+                    </div>
+                  )
                 )}
               </div>
             );

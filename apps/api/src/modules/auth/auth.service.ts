@@ -142,7 +142,12 @@ export class AuthService {
     return {
       tokens,
       tenant: result.tenant,
-      user: { id: result.admin.id, username: result.admin.username, rol: result.rolNombre },
+      user: {
+        id: result.admin.id,
+        username: result.admin.username,
+        nombreCompleto: result.admin.nombreCompleto,
+        rol: result.rolNombre,
+      },
     };
   }
 
@@ -179,7 +184,15 @@ export class AuthService {
       tokenVersion: user.tokenVersion,
     });
 
-    return { tokens, user: { id: user.id, username: user.username, rol: user.rol.nombre } };
+    return {
+      tokens,
+      user: {
+        id: user.id,
+        username: user.username,
+        nombreCompleto: user.nombreCompleto,
+        rol: user.rol.nombre,
+      },
+    };
   }
 
   async loginWithPin(dto: PinLoginDto) {
@@ -252,7 +265,12 @@ export class AuthService {
 
     return {
       tokens,
-      user: { id: outcome.user.id, username: outcome.user.username, rol: outcome.user.rol.nombre },
+      user: {
+        id: outcome.user.id,
+        username: outcome.user.username,
+        nombreCompleto: outcome.user.nombreCompleto,
+        rol: outcome.user.rol.nombre,
+      },
     };
   }
 
@@ -346,5 +364,20 @@ export class AuthService {
     } catch {
       // Token ya expirado o inválido
     }
+  }
+  async getProfile(userId: number, tenantId: string) {
+    return this.prisma.runAsTenant(tenantId, async (tx) => {
+      const user = await tx.personal.findUnique({
+        where: { id: userId },
+        include: { rol: true },
+      });
+      if (!user) return null;
+      return {
+        id: user.id,
+        username: user.username,
+        nombreCompleto: user.nombreCompleto,
+        rol: user.rol.nombre,
+      };
+    });
   }
 }

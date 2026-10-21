@@ -20,6 +20,8 @@ import {
   MessageSquarePlus,
   ChefHat,
   X,
+  ReceiptText,
+  Clock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn, formatMXN } from '@/lib/utils';
@@ -59,6 +61,9 @@ export default function ComanderoPage() {
   const [enviando, setEnviando] = useState(false);
   const [loading, setLoading] = useState(true);
   const [cobroOpen, setCobroOpen] = useState(false);
+  const [subVista, setSubVista] = useState<'mapa' | 'tickets'>('mapa');
+  const [ordenesActivasLista, setOrdenesActivasLista] = useState<OrdenResponse[]>([]);
+  const [now] = useState(() => Date.now());
 
   // Configuración rápida de Zonas y Mesas a simple vista
   const canConfigureMapa = user?.rol === 'admin' || user?.rol === 'gerente';
@@ -74,12 +79,14 @@ export default function ComanderoPage() {
   const [guardandoMapa, setGuardandoMapa] = useState(false);
 
   const cargarMapa = useCallback(async () => {
-    const [m, z] = await Promise.all([
+    const [m, z, ordActivas] = await Promise.all([
       api.operaciones.mesas().catch(() => []),
       api.configuracion.zonas().catch(() => []),
+      api.operaciones.ordenesActivas().catch(() => []),
     ]);
     setMesas(m);
     setZonasCatalogo(z);
+    setOrdenesActivasLista(ordActivas);
     if (z.length > 0) {
       setNuevaMesaData((prev) => ({
         ...prev,
@@ -105,6 +112,15 @@ export default function ComanderoPage() {
     }, 0);
     return () => clearTimeout(timer);
   }, [user, cargarMapa]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    if (tabParam === 'tickets') {
+      const t = setTimeout(() => setSubVista('tickets'), 0);
+      return () => clearTimeout(t);
+    }
+  }, []);
 
   const handleCrearZonaRapida = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,8 +227,38 @@ export default function ComanderoPage() {
     setStep('orden');
   };
 
+  const handleAbrirCobroTicket = (orden: OrdenResponse) => {
+    const mesaCorrespondiente = mesas.find((m) => m.id === orden.mesaId) || {
+      id: orden.mesaId || 0,
+      numeroMesa: orden.mesa?.numeroMesa || `Mesa #${orden.mesaId}`,
+      zonaId: orden.mesa?.zonaId || 0,
+      capacidad: orden.mesa?.capacidad || 4,
+      estado: 'ocupada' as const,
+    };
+    setSelectedMesa(mesaCorrespondiente as Mesa);
+    setOrdenActiva(orden);
+    setCobroOpen(true);
+  };
+
+  const handleAbrirComandaTicket = (orden: OrdenResponse) => {
+    const mesaCorrespondiente = mesas.find((m) => m.id === orden.mesaId) || {
+      id: orden.mesaId || 0,
+      numeroMesa: orden.mesa?.numeroMesa || `Mesa #${orden.mesaId}`,
+      zonaId: orden.mesa?.zonaId || 0,
+      capacidad: orden.mesa?.capacidad || 4,
+      estado: 'ocupada' as const,
+    };
+    setSelectedMesa(mesaCorrespondiente as Mesa);
+    setOrdenActiva(orden);
+    setItems([]);
+    setStep('orden');
+  };
+
   const addItem = (prod: Producto) => {
-    if (!prod.disponible) return;
+    if (!prod.disponible || prod.stockStatus === 'agotado') {
+      toast.error(`"${prod.nombre}" no tiene existencias disponibles.`);
+      return;
+    }
     setItems((prev) => {
       // Si el último renglón de este mismo producto no tiene notas, incrementamos su cantidad
       const existingIdx = prev.findIndex(
@@ -355,7 +401,6 @@ export default function ComanderoPage() {
   };
 
   const productosFiltrados = productos.filter((p) => {
-    if (!p.disponible) return false;
     if (busqueda) return p.nombre.toLowerCase().includes(busqueda.toLowerCase());
     return selectedCat ? p.categoriaId === selectedCat : true;
   });
@@ -401,7 +446,7 @@ export default function ComanderoPage() {
             </div>
           </div>
 
-          {canConfigureMapa && (
+          {canConfigureMapa && subVista === 'mapa' && (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -443,6 +488,141 @@ export default function ComanderoPage() {
             </div>
           )}
         </div>
+
+        {/* Pestañas: Mapa de Mesas vs Tickets Rápidos */}
+        <div className="flex flex-wrap items-center gap-2 mb-6">
+          <button
+            type="button"
+            onClick={() => setSubVista('mapa')}
+            className={cn(
+              'touch-action flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all',
+              subVista === 'mapa'
+                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+                : 'bg-white/5 text-muted-foreground hover:bg-white/10 hover:text-foreground',
+            )}
+          >
+            <LayoutDashboard size={14} />
+            Mapa de Mesas ({mesas.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubVista('tickets')}
+            className={cn(
+              'touch-action flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all',
+              subVista === 'tickets'
+                ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/25'
+                : 'bg-white/5 text-muted-foreground hover:bg-white/10 hover:text-foreground',
+            )}
+          >
+            <ReceiptText size={14} />
+            Cuentas y Tickets Rápidos ({ordenesActivasLista.length})
+          </button>
+        </div>
+
+        {subVista === 'tickets' ? (
+          <div>
+            {ordenesActivasLista.length === 0 ? (
+              <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-12 text-center text-muted-foreground">
+                <ReceiptText size={48} className="mx-auto mb-3 opacity-20" />
+                <p className="text-base font-semibold text-foreground">No hay cuentas activas en este momento</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Abre una mesa en la pestaña de Mapa para comenzar a tomar pedidos.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {ordenesActivasLista.map((ord) => {
+                  const totalItemsCount = ord.detalles.reduce((acc, d) => acc + d.cantidad, 0);
+                  const tiempoMinutos = Math.max(
+                    0,
+                    Math.floor((now - new Date(ord.createdAt).getTime()) / 60000),
+                  );
+
+                  return (
+                    <div
+                      key={ord.id}
+                      className="rounded-2xl border border-white/10 bg-zinc-950 p-5 flex flex-col justify-between gap-4 shadow-xl hover:border-white/20 transition-all"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                          <div>
+                            <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider block">
+                              {ord.mesa?.zona?.nombre || 'Salón'}
+                            </span>
+                            <h3 className="text-lg font-bold text-foreground">
+                              {ord.mesa?.numeroMesa || `Mesa #${ord.mesaId}`}
+                            </h3>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-xs font-mono text-muted-foreground block">
+                              {ord.folio}
+                            </span>
+                            <span className="text-[11px] text-muted-foreground flex items-center justify-end gap-1">
+                              <Clock size={11} /> {tiempoMinutos} min
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 max-h-48 overflow-y-auto divide-y divide-white/5 pr-1 space-y-1">
+                          {ord.detalles.map((d) => (
+                            <div key={d.id} className="pt-1.5 text-xs flex justify-between items-start gap-2">
+                              <div className="flex items-start gap-1.5">
+                                <span className="font-bold text-foreground">{d.cantidad}x</span>
+                                <div>
+                                  <span className="text-foreground">{d.producto?.nombre}</span>
+                                  {d.notas && (
+                                    <span className="block text-[10px] text-amber-300 italic">
+                                      Nota: {d.notas}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <span className="font-mono text-muted-foreground shrink-0">
+                                {formatMXN(Number(d.precioUnitario) * d.cantidad)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="border-t border-white/10 pt-3 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs text-muted-foreground">
+                            {totalItemsCount} {totalItemsCount === 1 ? 'producto' : 'productos'}
+                          </span>
+                          <div className="text-right">
+                            <span className="text-[10px] text-muted-foreground uppercase block">Total a Cobrar</span>
+                            <span className="text-xl font-bold text-emerald-400 font-mono">
+                              {formatMXN(ord.total)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleAbrirComandaTicket(ord)}
+                            className="touch-action flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-2.5 text-xs font-semibold text-foreground transition-all"
+                          >
+                            <Plus size={13} /> Agregar más
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleAbrirCobroTicket(ord)}
+                            className="touch-action flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 py-2.5 text-xs font-bold text-black shadow-lg shadow-emerald-500/20 transition-all"
+                          >
+                            <ReceiptText size={13} /> Cobrar y Cerrar
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div>
 
         {/* Panel rápido superior: Crear Nueva Zona */}
         {showNuevaZona && (
@@ -662,6 +842,8 @@ export default function ComanderoPage() {
             </div>
           </div>
         ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -740,16 +922,22 @@ export default function ComanderoPage() {
                   .filter((i) => i.productoId === prod.id)
                   .reduce((acc, i) => acc + i.cantidad, 0);
 
+                const isAgotado = !prod.disponible || prod.stockStatus === 'agotado';
+                const isPocas = prod.stockStatus === 'pocas_piezas';
+
                 return (
                   <button
                     key={prod.id}
                     type="button"
+                    disabled={isAgotado}
                     onClick={() => addItem(prod)}
                     className={cn(
-                      'touch-action relative flex min-h-[120px] flex-col justify-between rounded-2xl border p-4 text-left transition-all',
-                      qty > 0
-                        ? 'border-accent/50 bg-accent/10 shadow-glass-sm ring-1 ring-accent/20'
-                        : 'border-white/10 bg-card hover:bg-white/5',
+                      'touch-action relative flex min-h-[125px] flex-col justify-between rounded-2xl border p-4 text-left transition-all',
+                      isAgotado
+                        ? 'border-red-500/20 bg-red-950/15 opacity-60 cursor-not-allowed'
+                        : qty > 0
+                          ? 'border-accent/50 bg-accent/10 shadow-glass-sm ring-1 ring-accent/20'
+                          : 'border-white/10 bg-card hover:bg-white/5',
                     )}
                   >
                     {qty > 0 && (
@@ -757,12 +945,41 @@ export default function ComanderoPage() {
                         {qty}
                       </div>
                     )}
-                    <span className="text-sm font-medium text-foreground leading-snug">
-                      {prod.nombre}
-                    </span>
-                    <span className="mt-2 text-sm font-semibold text-muted-foreground">
-                      {formatMXN(prod.precio)}
-                    </span>
+                    <div>
+                      <span className="text-sm font-medium text-foreground leading-snug block">
+                        {prod.nombre}
+                      </span>
+                      {prod.descripcion && (
+                        <span className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5 block">
+                          {prod.descripcion}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between gap-1 border-t border-white/5 pt-2">
+                      <span className="text-sm font-bold text-foreground">
+                        {formatMXN(prod.precio)}
+                      </span>
+
+                      {/* Indicador de Stock para el Mesero */}
+                      {isAgotado ? (
+                        <span className="rounded-md bg-red-500/20 px-1.5 py-0.5 text-[10px] font-bold text-red-300">
+                          ✕ Agotado
+                        </span>
+                      ) : isPocas ? (
+                        <span className="rounded-md bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 animate-pulse">
+                          ⚠ Quedan {prod.stockEstimado}
+                        </span>
+                      ) : prod.stockEstimado !== null && prod.stockEstimado !== undefined ? (
+                        <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                          ● {prod.stockEstimado} disp.
+                        </span>
+                      ) : (
+                        <span className="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
+                          ● En stock
+                        </span>
+                      )}
+                    </div>
                   </button>
                 );
               })}

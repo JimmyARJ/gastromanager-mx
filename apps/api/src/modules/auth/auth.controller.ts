@@ -75,6 +75,7 @@ export class AuthController {
   @RequirePermissions('ordenes:ver')
   @Get('me')
   async me(@Req() req: AuthenticatedRequest) {
-    return req.user;
+    const profile = await this.authService.getProfile(req.user.sub, req.user.tenantId);
+    return profile ?? req.user;
   }
 }

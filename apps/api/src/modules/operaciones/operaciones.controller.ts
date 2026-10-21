@@ -55,6 +55,12 @@ export class OperacionesController {
   }
 
   @RequirePermissions('ordenes:ver')
+  @Get('ordenes-activas')
+  findAllOrdenesAbiertas() {
+    return this.operacionesService.findAllOrdenesAbiertas();
+  }
+
+  @RequirePermissions('ordenes:ver')
   @Get('ordenes/mesa/:mesaId')
   findOrdenesByMesa(@Param('mesaId', ParseIntPipe) mesaId: number) {
     return this.operacionesService.findOrdenesByMesa(mesaId);

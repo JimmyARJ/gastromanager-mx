@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   Circle,
   Sparkles,
+  ClipboardList,
 } from 'lucide-react';
 import { cn, formatMXN } from '@/lib/utils';
 
@@ -22,6 +23,7 @@ interface Stats {
   mesasOcupadas: number;
   mesasTotal: number;
   ordenesAbiertas: number;
+  ordenesListas: number;
   reporteHoy: ReporteDiarioResponse | null;
 }
 
@@ -35,16 +37,28 @@ export default function DashboardPage() {
     if (!user) return;
     try {
       const canSeeOnboarding = user.rol === 'admin' || user.rol === 'gerente';
-      const [mesas, reporteHoy, onboardingData] = await Promise.all([
+      const [mesas, reporteHoy, onboardingData, ticketsCocina] = await Promise.all([
         api.operaciones.mesas(),
         api.configuracion.reportes.diario().catch(() => null),
         canSeeOnboarding ? api.onboarding.status().catch(() => null) : Promise.resolve(null),
+        api.cocina.tickets().catch(() => []),
       ]);
       const ocupadas = mesas.filter((m) => m.estado === 'ocupada').length;
+      const listas = (ticketsCocina || []).filter((t) =>
+        t.detalles?.some(
+          (d) =>
+            (d.estado?.toUpperCase() === 'LISTO' ||
+              d.estadoCocina?.toUpperCase() === 'LISTO') &&
+            d.estado?.toUpperCase() !== 'SERVIDO' &&
+            d.estadoCocina?.toUpperCase() !== 'ENTREGADO',
+        ),
+      ).length;
+
       setStats({
         mesasOcupadas: ocupadas,
         mesasTotal: mesas.length,
         ordenesAbiertas: ocupadas,
+        ordenesListas: listas,
         reporteHoy,
       });
       if (onboardingData) {
@@ -66,13 +80,14 @@ export default function DashboardPage() {
 
   const hora = new Date().getHours();
   const saludo = hora < 12 ? 'Buenos días' : hora < 18 ? 'Buenas tardes' : 'Buenas noches';
+  const isMesero = user?.rol === 'mesero';
 
   return (
     <div className="min-h-screen bg-background p-4 sm:p-6 lg:p-10 animate-in fade-in duration-500">
       <div className="mb-10 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-foreground">
-            {saludo}, {user?.nombreCompleto?.split(' ')[0]}
+            {saludo}, {user?.nombreCompleto || user?.username || 'Equipo'}
           </h1>
           <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
             <span className="flex h-5 items-center rounded-md bg-white/10 px-2 font-medium text-white ring-1 ring-white/20">
@@ -113,25 +128,43 @@ export default function DashboardPage() {
           ring="ring-orange-400/20"
           loading={loading}
         />
-        <MetricCard
-          icon={<TrendingUp size={22} />}
-          label="Ventas Netas Hoy"
-          value={
-            loading
-              ? '-'
-              : stats?.reporteHoy
-                ? formatMXN(stats.reporteHoy.ventasNetas)
-                : 'Óptimo'
-          }
-          color="text-green-400"
-          bg="bg-green-400/10"
-          ring="ring-green-400/20"
-          loading={loading}
-        />
+        {isMesero ? (
+          <MetricCard
+            icon={<UtensilsCrossed size={22} />}
+            label="Órdenes Listas para Servir"
+            value={
+              loading
+                ? '-'
+                : stats?.ordenesListas
+                  ? `${stats.ordenesListas} ${stats.ordenesListas === 1 ? 'comanda' : 'comandas'}`
+                  : '0 listas'
+            }
+            color="text-emerald-400"
+            bg="bg-emerald-400/10"
+            ring="ring-emerald-400/20"
+            loading={loading}
+          />
+        ) : (
+          <MetricCard
+            icon={<TrendingUp size={22} />}
+            label="Ventas Netas Hoy"
+            value={
+              loading
+                ? '-'
+                : stats?.reporteHoy
+                  ? formatMXN(stats.reporteHoy.ventasNetas)
+                  : 'Óptimo'
+            }
+            color="text-green-400"
+            bg="bg-green-400/10"
+            ring="ring-green-400/20"
+            loading={loading}
+          />
+        )}
         <MetricCard
           icon={<Users size={22} />}
-          label="Tu Rol Activo"
-          value={user?.rol || '—'}
+          label={user?.nombreCompleto || user?.username || 'Personal'}
+          value={user?.rol ? `Rol: ${user.rol}` : '—'}
           color="text-purple-400"
           bg="bg-purple-400/10"
           ring="ring-purple-400/20"
@@ -151,23 +184,37 @@ export default function DashboardPage() {
             href="/comandero"
             icon={<ShoppingCart size={28} strokeWidth={1.5} />}
             title="Comandero (POS)"
-            description="Apertura de mesas, toma de órdenes y cobro."
+            description="Apertura de mesas, toma de órdenes y comandas."
             color="group-hover:text-blue-400"
           />
           <QuickAction
             href="/cocina"
             icon={<UtensilsCrossed size={28} strokeWidth={1.5} />}
-            title="Kitchen Display (KDS)"
-            description="Pantalla en tiempo real para preparación en cocina."
+            title="Estado de Cocina (KDS)"
+            description={
+              isMesero
+                ? 'Monitorea qué platillos ya están listos y márcalos como entregados.'
+                : 'Pantalla en tiempo real para preparación en cocina.'
+            }
             color="group-hover:text-orange-400"
           />
-          <QuickAction
-            href="/configuracion"
-            icon={<Settings size={28} strokeWidth={1.5} />}
-            title="Configuración y Turnos"
-            description="Apertura/cierre de caja (Corte Z), zonas, personal y plan."
-            color="group-hover:text-purple-400"
-          />
+          {isMesero ? (
+            <QuickAction
+              href="/comandero?tab=tickets"
+              icon={<ClipboardList size={28} strokeWidth={1.5} />}
+              title="Tickets y Cierre Rápido"
+              description="Ver cuentas activas para cobrar y liberar mesas al instante."
+              color="group-hover:text-emerald-400"
+            />
+          ) : (
+            <QuickAction
+              href="/configuracion"
+              icon={<Settings size={28} strokeWidth={1.5} />}
+              title="Configuración y Turnos"
+              description="Apertura/cierre de caja (Corte Z), zonas, personal y plan."
+              color="group-hover:text-purple-400"
+            />
+          )}
         </div>
       </div>
     </div>
