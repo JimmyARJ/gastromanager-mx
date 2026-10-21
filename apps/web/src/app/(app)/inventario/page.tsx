@@ -610,7 +610,7 @@ export default function InventarioPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Formulario crear insumo */}
-            <form onSubmit={handleCrearInsumo} className="card p-5 space-y-3">
+            <form onSubmit={handleCrearInsumo} className="card p-5 space-y-4 h-fit">
               <h3 className="text-sm font-semibold flex items-center gap-2">
                 <Plus size={16} /> Nuevo Insumo
               </h3>
@@ -643,7 +643,7 @@ export default function InventarioPage() {
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="text-xs text-zinc-400">Stock Mín.</label>
                   <input
@@ -939,7 +939,7 @@ export default function InventarioPage() {
       {activeTab === 'compras' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Crear proveedor */}
-          <form onSubmit={handleCrearProveedor} className="card p-5 space-y-3 h-fit">
+          <form onSubmit={handleCrearProveedor} className="card p-5 space-y-4 h-fit">
             <h3 className="text-sm font-semibold">Nuevo Proveedor</h3>
             <input
               className="input"
@@ -1121,7 +1121,7 @@ export default function InventarioPage() {
 
       {/* TAB 3: CONTEO FÍSICO */}
       {activeTab === 'conteo' && (
-        <div className="card p-5 space-y-4">
+        <div className="card p-5 space-y-4 max-w-4xl">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold">Conteo Físico de Inventario</h3>
@@ -1131,7 +1131,7 @@ export default function InventarioPage() {
             </div>
             <div className="flex items-center gap-2">
               <input
-                className="input text-xs"
+                className="input text-xs w-56"
                 placeholder="Motivo del conteo (ej. Cierre semanal)"
                 value={conteoNotas}
                 onChange={(e) => setConteoNotas(e.target.value)}
@@ -1171,7 +1171,7 @@ export default function InventarioPage() {
                     <td className="py-2 px-3">
                       {formatCantidadConUnidad(ins.stockActual, ins.unidadMedida)}
                     </td>
-                    <td className="py-2 px-3 max-w-[160px]">
+                    <td className="py-2 px-3 w-32">
                       <input
                         className="input py-1 text-xs"
                         value={conteoValores[ins.id] ?? formatCantidad(ins.stockActual)}
