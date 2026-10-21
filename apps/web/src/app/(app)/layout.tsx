@@ -15,12 +15,14 @@ import {
   AlertTriangle,
   Sparkles,
   ShieldAlert,
+  Package,
 } from 'lucide-react';
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/comandero', label: 'Comandero', icon: ClipboardList },
   { href: '/cocina', label: 'Cocina', icon: UtensilsCrossed },
+  { href: '/inventario', label: 'Inventario', icon: Package },
   { href: '/configuracion', label: 'Config', icon: Settings },
 ];
 
