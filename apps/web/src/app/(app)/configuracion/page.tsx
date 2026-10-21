@@ -22,8 +22,13 @@ import {
   RefreshCw,
   Plus,
   Trash2,
+  Pencil,
+  UserPlus,
+  X,
+  Lock,
+  KeyRound,
 } from 'lucide-react';
-import { formatMXN } from '@/lib/utils';
+import { formatMXN, formatMontoInputMX, parseMontoMX } from '@/lib/utils';
 import { toast } from 'sonner';
 
 type ConfigTab = 'turnos' | 'zonas' | 'personal' | 'roles' | 'billing';
@@ -42,12 +47,32 @@ export default function ConfiguracionPage() {
   const [billingNotice, setBillingNotice] = useState<'success' | 'canceled' | null>(null);
   const [montoApertura, setMontoApertura] = useState('500');
   const [efectivoContado, setEfectivoContado] = useState('');
+  const [forzarCierre, setForzarCierre] = useState(false);
   const [loading, setLoading] = useState(true);
   const [nuevaZonaNombre, setNuevaZonaNombre] = useState('');
   const [nuevaMesaForm, setNuevaMesaForm] = useState({
     numeroMesa: '',
     zonaId: 0,
     capacidad: '4',
+  });
+
+  // Estados para gestión de Personal
+  const [isAgregandoPersonal, setIsAgregandoPersonal] = useState(false);
+  const [nuevoPersonal, setNuevoPersonal] = useState({
+    nombreCompleto: '',
+    username: '',
+    password: '',
+    pin: '',
+    rolId: 0,
+  });
+  const [editingPersonal, setEditingPersonal] = useState<PersonalInfo | null>(null);
+  const [editPersonalForm, setEditPersonalForm] = useState({
+    nombreCompleto: '',
+    username: '',
+    password: '',
+    pin: '',
+    rolId: 0,
+    activo: true,
   });
 
   const canViewBilling = user?.rol === 'admin' || user?.rol === 'gerente';
@@ -69,6 +94,9 @@ export default function ConfiguracionPage() {
       }
       setPersonal(p);
       setRoles(r);
+      if (r.length > 0) {
+        setNuevoPersonal((prev) => ({ ...prev, rolId: prev.rolId || r[0].id }));
+      }
       setTurnoActivo(t);
       if (b) {
         setBilling(b);
@@ -133,7 +161,7 @@ export default function ConfiguracionPage() {
   const handleAbrirTurno = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const nuevo = await api.configuracion.turnos.abrir(Number(montoApertura) || 0);
+      const nuevo = await api.configuracion.turnos.abrir(parseMontoMX(montoApertura));
       setTurnoActivo(nuevo);
       setUltimoCorte(null);
       toast.success('Turno abierto correctamente');
@@ -143,21 +171,29 @@ export default function ConfiguracionPage() {
     }
   };
 
-  const handleCerrarTurno = async (e: React.FormEvent) => {
+  const handleCerrarTurno = async (e: React.FormEvent, forzar = false) => {
     e.preventDefault();
     if (!turnoActivo) return;
     try {
       const cerrado = await api.configuracion.turnos.cerrar(
         turnoActivo.id,
-        Number(efectivoContado) || 0,
+        parseMontoMX(efectivoContado),
+        forzar,
+        forzar ? 'Cierre forzado con órdenes pendientes desde panel de configuración' : undefined,
       );
       setTurnoActivo(null);
       setUltimoCorte(cerrado);
       setEfectivoContado('');
+      setForzarCierre(false);
       toast.success('Turno cerrado y corte Z generado');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo cerrar el turno';
-      toast.error(msg);
+      if (msg.includes('ORDENES_ABIERTAS')) {
+        setForzarCierre(true);
+        toast.error('Hay órdenes abiertas en este turno. Puedes forzar el cierre con tu rol administrativo.');
+      } else {
+        toast.error(msg);
+      }
     }
   };
 
@@ -244,6 +280,123 @@ export default function ConfiguracionPage() {
     }
   };
 
+  const handleCrearPersonal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (
+      !nuevoPersonal.nombreCompleto.trim() ||
+      !nuevoPersonal.username.trim() ||
+      !nuevoPersonal.password
+    ) {
+      toast.error('Nombre, usuario y contraseña son obligatorios');
+      return;
+    }
+    if (nuevoPersonal.password.length < 8) {
+      toast.error('La contraseña debe tener al menos 8 caracteres');
+      return;
+    }
+    if (
+      nuevoPersonal.pin &&
+      (nuevoPersonal.pin.length < 4 || nuevoPersonal.pin.length > 6)
+    ) {
+      toast.error('El PIN debe tener entre 4 y 6 dígitos');
+      return;
+    }
+
+    try {
+      await api.configuracion.crearPersonal({
+        nombreCompleto: nuevoPersonal.nombreCompleto.trim(),
+        username: nuevoPersonal.username.trim().toLowerCase(),
+        password: nuevoPersonal.password,
+        rolId: Number(nuevoPersonal.rolId || roles[0]?.id),
+        pin: nuevoPersonal.pin.trim() ? nuevoPersonal.pin.trim() : undefined,
+      });
+
+      toast.success(`Personal "${nuevoPersonal.nombreCompleto}" creado exitosamente`);
+      setIsAgregandoPersonal(false);
+      setNuevoPersonal({
+        nombreCompleto: '',
+        username: '',
+        password: '',
+        pin: '',
+        rolId: roles[0]?.id ?? 0,
+      });
+      await cargarDatos();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo crear el personal';
+      toast.error(msg);
+    }
+  };
+
+  const handleStartEditPersonal = (p: PersonalInfo) => {
+    setEditingPersonal(p);
+    setIsAgregandoPersonal(false);
+    setEditPersonalForm({
+      nombreCompleto: p.nombreCompleto,
+      username: p.username,
+      password: '',
+      pin: '',
+      rolId: p.rol?.id || (roles[0]?.id ?? 0),
+      activo: p.activo,
+    });
+  };
+
+  const handleActualizarPersonal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPersonal) return;
+    if (!editPersonalForm.nombreCompleto.trim() || !editPersonalForm.username.trim()) {
+      toast.error('Nombre y usuario son obligatorios');
+      return;
+    }
+    if (editPersonalForm.password && editPersonalForm.password.length < 8) {
+      toast.error('La nueva contraseña debe tener al menos 8 caracteres');
+      return;
+    }
+    if (
+      editPersonalForm.pin &&
+      (editPersonalForm.pin.length < 4 || editPersonalForm.pin.length > 6)
+    ) {
+      toast.error('El nuevo PIN debe tener entre 4 y 6 dígitos');
+      return;
+    }
+
+    try {
+      await api.configuracion.actualizarPersonal(editingPersonal.id, {
+        nombreCompleto: editPersonalForm.nombreCompleto.trim(),
+        username: editPersonalForm.username.trim().toLowerCase(),
+        rolId: Number(editPersonalForm.rolId),
+        activo: editPersonalForm.activo,
+        password: editPersonalForm.password.trim() ? editPersonalForm.password.trim() : undefined,
+        pin: editPersonalForm.pin.trim() ? editPersonalForm.pin.trim() : undefined,
+      });
+
+      toast.success(`Personal "${editPersonalForm.nombreCompleto}" actualizado`);
+      setEditingPersonal(null);
+      await cargarDatos();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo actualizar el personal';
+      toast.error(msg);
+    }
+  };
+
+  const handleEliminarPersonal = async (id: number | string, nombre: string, username: string) => {
+    if (user?.username === username) {
+      toast.error('No puedes eliminar tu propia cuenta en sesión');
+      return;
+    }
+
+    const confirmar = window.confirm(`¿Estás seguro de que deseas dar de baja a "${nombre}" (@${username})?`);
+    if (!confirmar) return;
+
+    try {
+      await api.configuracion.eliminarPersonal(id);
+      toast.success(`Personal "${nombre}" dado de baja`);
+      await cargarDatos();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo dar de baja al personal';
+      toast.error(msg);
+    }
+  };
+
   const tabs = [
     { key: 'turnos' as const, label: 'Turno y Caja', icon: Wallet },
     { key: 'zonas' as const, label: 'Zonas y Mesas', icon: MapPin },
@@ -305,49 +458,129 @@ export default function ConfiguracionPage() {
           {tab === 'turnos' && (
             <div style={{ display: 'grid', gap: '1rem', maxWidth: '560px' }}>
               {turnoActivo ? (
-                <div className="card">
-                  <h3 style={{ fontWeight: 600, marginBottom: '0.5rem' }}>
-                    Turno Activo #{turnoActivo.id}
-                  </h3>
-                  <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-                    Fondo inicial: <strong>{formatMXN(turnoActivo.montoApertura)}</strong>
-                  </p>
-                  <form onSubmit={handleCerrarTurno} style={{ display: 'grid', gap: '0.75rem' }}>
-                    <label style={{ fontSize: '0.8125rem', fontWeight: 500 }}>
+                <div className="card space-y-4">
+                  <div>
+                    <h3 style={{ fontWeight: 600, marginBottom: '0.25rem' }}>
+                      Turno Activo #{turnoActivo.id}
+                    </h3>
+                    <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+                      Fondo inicial: <strong>{formatMXN(turnoActivo.montoApertura)}</strong>
+                    </p>
+                  </div>
+
+                  <form onSubmit={(e) => void handleCerrarTurno(e, false)} className="space-y-3">
+                    <label className="block text-xs font-semibold text-zinc-300">
                       Efectivo contado en arqueo ciego (MXN)
                     </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      required
-                      value={efectivoContado}
-                      onChange={(e) => setEfectivoContado(e.target.value)}
-                      placeholder="0.00"
-                      className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm"
-                    />
-                    <button type="submit" className="btn btn-primary">
+
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">
+                        $
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        value={efectivoContado}
+                        onChange={(e) => setEfectivoContado(formatMontoInputMX(e.target.value))}
+                        placeholder="0 (ej. 1800 o 5,222)"
+                        className="w-full rounded-xl border border-white/10 bg-black/40 pl-8 pr-4 py-3 text-lg font-bold text-foreground tracking-wide focus:border-indigo-500/50 focus:outline-none"
+                      />
+                    </div>
+
+                    {/* Chips de denominaciones rápidas en pesos */}
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {[50, 100, 200, 500, 1000].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => {
+                            const actual = parseMontoMX(efectivoContado);
+                            setEfectivoContado(formatMontoInputMX(String(actual + val)));
+                          }}
+                          className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-white/10"
+                        >
+                          +${val}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const actual = parseMontoMX(efectivoContado);
+                          setEfectivoContado(formatMontoInputMX(String((actual + 0.5).toFixed(2))));
+                        }}
+                        className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-white/10"
+                      >
+                        +50¢
+                      </button>
+                      {efectivoContado && (
+                        <button
+                          type="button"
+                          onClick={() => setEfectivoContado('')}
+                          className="rounded-lg px-2 py-1 text-xs text-red-400 hover:text-red-300"
+                        >
+                          Borrar
+                        </button>
+                      )}
+                    </div>
+
+                    <button type="submit" className="btn btn-primary w-full py-2.5 text-sm font-semibold">
                       Cerrar Turno (Corte Z)
                     </button>
+
+                    {forzarCierre && (
+                      <div className="mt-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
+                        <p className="text-xs text-amber-200">
+                          Hay órdenes abiertas en el restaurante. Si eres administrador o gerente, puedes forzar el cierre del turno.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={(e) => void handleCerrarTurno(e, true)}
+                          className="w-full rounded-lg bg-amber-500 hover:bg-amber-400 py-2 text-xs font-bold text-black transition-colors"
+                        >
+                          Forzar Cierre de Turno
+                        </button>
+                      </div>
+                    )}
                   </form>
                 </div>
               ) : (
-                <div className="card">
-                  <h3 style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Abrir Nuevo Turno</h3>
-                  <form onSubmit={handleAbrirTurno} style={{ display: 'grid', gap: '0.75rem' }}>
-                    <label style={{ fontSize: '0.8125rem', fontWeight: 500 }}>
+                <div className="card space-y-3">
+                  <h3 style={{ fontWeight: 600 }}>Abrir Nuevo Turno</h3>
+                  <form onSubmit={handleAbrirTurno} className="space-y-3">
+                    <label className="block text-xs font-semibold text-zinc-300">
                       Fondo inicial de caja (MXN)
                     </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      required
-                      value={montoApertura}
-                      onChange={(e) => setMontoApertura(e.target.value)}
-                      className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm"
-                    />
-                    <button type="submit" className="btn btn-primary">
+
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">
+                        $
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        value={montoApertura}
+                        onChange={(e) => setMontoApertura(formatMontoInputMX(e.target.value))}
+                        placeholder="500 (ej. 1800 o 1,800)"
+                        className="w-full rounded-xl border border-white/10 bg-black/40 pl-8 pr-4 py-2.5 text-base font-bold text-foreground tracking-wide focus:border-indigo-500/50 focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {[300, 500, 1000, 1500].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setMontoApertura(formatMontoInputMX(String(val)))}
+                          className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-white/10"
+                        >
+                          ${val}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button type="submit" className="btn btn-primary w-full py-2.5 text-sm font-semibold">
                       Abrir Turno
                     </button>
                   </form>
@@ -517,71 +750,431 @@ export default function ConfiguracionPage() {
           )}
 
           {tab === 'personal' && (
-            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                    {['Nombre', 'Usuario', 'Rol', 'Estado'].map((h) => (
-                      <th
-                        key={h}
-                        style={{
-                          padding: '0.75rem 1rem',
-                          textAlign: 'left',
-                          fontSize: '0.75rem',
-                          fontWeight: 600,
-                          color: 'var(--text-muted)',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.05em',
-                        }}
+            <div className="space-y-4">
+              {/* Barra superior de Personal */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-zinc-900/60 border border-white/10 rounded-xl p-4">
+                <div>
+                  <h3 className="text-base font-semibold text-white flex items-center gap-2">
+                    <Users size={18} className="text-indigo-400" />
+                    Equipo y Personal
+                  </h3>
+                  <p className="text-xs text-zinc-400">
+                    Administra los accesos, roles y contraseñas de tus empleados ({personal.length} miembros).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAgregandoPersonal((prev) => !prev);
+                    setEditingPersonal(null);
+                  }}
+                  className="btn btn-primary inline-flex items-center gap-2 text-xs py-2 px-3 font-semibold self-start sm:self-auto"
+                >
+                  <UserPlus size={15} />
+                  {isAgregandoPersonal ? 'Cancelar' : 'Agregar Personal'}
+                </button>
+              </div>
+
+              {/* Formulario para Agregar Personal */}
+              {isAgregandoPersonal && (
+                <form
+                  onSubmit={handleCrearPersonal}
+                  className="rounded-2xl border border-indigo-500/30 bg-zinc-950 p-5 space-y-4 shadow-xl"
+                >
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <UserPlus size={16} className="text-indigo-400" />
+                      Registrar Nuevo Miembro
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setIsAgregandoPersonal(false)}
+                      className="text-zinc-400 hover:text-white"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Nombre Completo *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={nuevoPersonal.nombreCompleto}
+                        onChange={(e) =>
+                          setNuevoPersonal({ ...nuevoPersonal, nombreCompleto: e.target.value })
+                        }
+                        placeholder="Ej. Sofía Hernández"
+                        className="input w-full text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Nombre de Usuario *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={nuevoPersonal.username}
+                        onChange={(e) =>
+                          setNuevoPersonal({ ...nuevoPersonal, username: e.target.value })
+                        }
+                        placeholder="sofia.h (para iniciar sesión)"
+                        className="input w-full text-sm font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Rol asignado *
+                      </label>
+                      <select
+                        required
+                        value={nuevoPersonal.rolId}
+                        onChange={(e) =>
+                          setNuevoPersonal({ ...nuevoPersonal, rolId: Number(e.target.value) })
+                        }
+                        className="input w-full text-sm capitalize"
                       >
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {personal.map((p) => (
-                    <tr key={p.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={{ padding: '0.75rem 1rem', fontSize: '0.875rem', fontWeight: 500 }}>
-                        {p.nombreCompleto}
-                      </td>
-                      <td
-                        style={{
-                          padding: '0.75rem 1rem',
-                          fontSize: '0.875rem',
-                          color: 'var(--text-secondary)',
-                        }}
+                        {roles.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Contraseña * (mín. 8 caracteres)
+                      </label>
+                      <div className="relative">
+                        <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <input
+                          type="password"
+                          required
+                          minLength={8}
+                          value={nuevoPersonal.password}
+                          onChange={(e) =>
+                            setNuevoPersonal({ ...nuevoPersonal, password: e.target.value })
+                          }
+                          placeholder="••••••••"
+                          className="input w-full pl-9 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        PIN de Comandero / Caja (opcional)
+                      </label>
+                      <div className="relative">
+                        <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={nuevoPersonal.pin}
+                          onChange={(e) =>
+                            setNuevoPersonal({
+                              ...nuevoPersonal,
+                              pin: e.target.value.replace(/\D/g, ''),
+                            })
+                          }
+                          placeholder="4 a 6 dígitos"
+                          className="input w-full pl-9 text-sm font-mono tracking-widest"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-white/5">
+                    <button
+                      type="button"
+                      onClick={() => setIsAgregandoPersonal(false)}
+                      className="btn border border-white/10 text-zinc-300 hover:bg-white/5 text-xs py-2 px-3"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn btn-primary text-xs py-2 px-4 font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Check size={14} /> Guardar Personal
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Formulario para Editar Personal */}
+              {editingPersonal && (
+                <form
+                  onSubmit={handleActualizarPersonal}
+                  className="rounded-2xl border border-amber-500/40 bg-zinc-950 p-5 space-y-4 shadow-xl"
+                >
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Pencil size={15} className="text-amber-400" />
+                      Modificar Personal: {editingPersonal.nombreCompleto} (@{editingPersonal.username})
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setEditingPersonal(null)}
+                      className="text-zinc-400 hover:text-white"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Nombre Completo *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={editPersonalForm.nombreCompleto}
+                        onChange={(e) =>
+                          setEditPersonalForm({
+                            ...editPersonalForm,
+                            nombreCompleto: e.target.value,
+                          })
+                        }
+                        className="input w-full text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Nombre de Usuario *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={editPersonalForm.username}
+                        onChange={(e) =>
+                          setEditPersonalForm({ ...editPersonalForm, username: e.target.value })
+                        }
+                        className="input w-full text-sm font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Rol asignado *
+                      </label>
+                      <select
+                        required
+                        value={editPersonalForm.rolId}
+                        onChange={(e) =>
+                          setEditPersonalForm({
+                            ...editPersonalForm,
+                            rolId: Number(e.target.value),
+                          })
+                        }
+                        className="input w-full text-sm capitalize"
                       >
-                        {p.username}
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem' }}>
-                        <span
-                          className="badge"
+                        {roles.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Estado
+                      </label>
+                      <select
+                        value={editPersonalForm.activo ? 'activo' : 'inactivo'}
+                        onChange={(e) =>
+                          setEditPersonalForm({
+                            ...editPersonalForm,
+                            activo: e.target.value === 'activo',
+                          })
+                        }
+                        className="input w-full text-sm"
+                      >
+                        <option value="activo">Activo (puede ingresar)</option>
+                        <option value="inactivo">Inactivo (acceso bloqueado)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Nueva Contraseña (opcional)
+                      </label>
+                      <div className="relative">
+                        <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <input
+                          type="password"
+                          minLength={8}
+                          value={editPersonalForm.password}
+                          onChange={(e) =>
+                            setEditPersonalForm({
+                              ...editPersonalForm,
+                              password: e.target.value,
+                            })
+                          }
+                          placeholder="Dejar en blanco para conservar"
+                          className="input w-full pl-9 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Nuevo PIN (opcional)
+                      </label>
+                      <div className="relative">
+                        <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={editPersonalForm.pin}
+                          onChange={(e) =>
+                            setEditPersonalForm({
+                              ...editPersonalForm,
+                              pin: e.target.value.replace(/\D/g, ''),
+                            })
+                          }
+                          placeholder="Dejar en blanco para conservar"
+                          className="input w-full pl-9 text-sm font-mono tracking-widest"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-white/5">
+                    <button
+                      type="button"
+                      onClick={() => setEditingPersonal(null)}
+                      className="btn border border-white/10 text-zinc-300 hover:bg-white/5 text-xs py-2 px-3"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn btn-primary text-xs py-2 px-4 font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Check size={14} /> Guardar Cambios
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Tabla de Personal */}
+              <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                      {['Nombre', 'Usuario', 'Rol', 'Estado', 'Acciones'].map((h) => (
+                        <th
+                          key={h}
                           style={{
-                            backgroundColor: 'rgba(99, 102, 241, 0.1)',
-                            color: 'var(--accent)',
+                            padding: '0.75rem 1rem',
+                            textAlign: h === 'Acciones' ? 'right' : 'left',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            color: 'var(--text-muted)',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.05em',
                           }}
                         >
-                          {p.rol?.nombre}
-                        </span>
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem' }}>
-                        <span
-                          className="badge"
-                          style={{
-                            backgroundColor: p.activo
-                              ? 'rgba(34, 197, 94, 0.1)'
-                              : 'rgba(239, 68, 68, 0.1)',
-                            color: p.activo ? 'var(--success)' : 'var(--danger)',
-                          }}
-                        >
-                          {p.activo ? 'Activo' : 'Inactivo'}
-                        </span>
-                      </td>
+                          {h}
+                        </th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {personal.map((p) => {
+                      const isSelf = user?.username === p.username;
+                      return (
+                        <tr key={p.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                          <td style={{ padding: '0.75rem 1rem', fontSize: '0.875rem', fontWeight: 500 }}>
+                            <div className="flex items-center gap-2">
+                              <span>{p.nombreCompleto}</span>
+                              {isSelf && (
+                                <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-300">
+                                  Tú
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td
+                            style={{
+                              padding: '0.75rem 1rem',
+                              fontSize: '0.875rem',
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            <span className="font-mono text-xs">{p.username}</span>
+                          </td>
+                          <td style={{ padding: '0.75rem 1rem' }}>
+                            <span
+                              className="badge"
+                              style={{
+                                backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                                color: 'var(--accent)',
+                                textTransform: 'capitalize',
+                              }}
+                            >
+                              {p.rol?.nombre}
+                            </span>
+                          </td>
+                          <td style={{ padding: '0.75rem 1rem' }}>
+                            <span
+                              className="badge"
+                              style={{
+                                backgroundColor: p.activo
+                                  ? 'rgba(34, 197, 94, 0.1)'
+                                  : 'rgba(239, 68, 68, 0.1)',
+                                color: p.activo ? 'var(--success)' : 'var(--danger)',
+                              }}
+                            >
+                              {p.activo ? 'Activo' : 'Inactivo'}
+                            </span>
+                          </td>
+                          <td style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditPersonal(p)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-zinc-300 hover:bg-white/10 hover:text-white transition-colors"
+                                title="Modificar datos y rol"
+                              >
+                                <Pencil size={12} />
+                                <span>Editar</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSelf}
+                                onClick={() => void handleEliminarPersonal(p.id, p.nombreCompleto, p.username)}
+                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                                  isSelf
+                                    ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                                    : 'bg-red-500/15 text-red-300 hover:bg-red-500/25 hover:text-red-200'
+                                }`}
+                                title={isSelf ? 'No puedes eliminar tu propia cuenta' : 'Dar de baja personal'}
+                              >
+                                <Trash2 size={12} />
+                                <span>Quitar</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 

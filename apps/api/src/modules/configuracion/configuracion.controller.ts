@@ -15,6 +15,7 @@ import {
   CreateZonaDto,
   CreateMesaDto,
   CreatePersonalDto,
+  UpdatePersonalDto,
   AbrirTurnoDto,
   CerrarTurnoDto,
   CajaMovimientoDto,
@@ -92,14 +93,14 @@ export class ConfiguracionController {
 
   @RequirePermissions('personal:admin')
   @Patch('personal/:id')
-  updatePersonal(@Param('id', ParseIntPipe) id: number, @Body() dto: Partial<CreatePersonalDto>) {
+  updatePersonal(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePersonalDto) {
     return this.configuracionService.updatePersonal(id, dto);
   }
 
   @RequirePermissions('personal:admin')
   @Delete('personal/:id')
-  deactivatePersonal(@Param('id', ParseIntPipe) id: number) {
-    return this.configuracionService.deactivatePersonal(id);
+  deactivatePersonal(@Param('id', ParseIntPipe) id: number, @Req() req: AuthenticatedRequest) {
+    return this.configuracionService.deactivatePersonal(id, req.user.sub);
   }
 
   @RequirePermissions('personal:admin')

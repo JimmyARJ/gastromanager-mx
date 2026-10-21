@@ -162,7 +162,7 @@ export interface RolInfo {
 }
 
 export interface PersonalInfo {
-  id: string;
+  id: number | string;
   nombreCompleto: string;
   username: string;
   email?: string | null;
@@ -616,6 +616,38 @@ export const api = {
       }),
     roles: () => request<RolInfo[]>('/configuracion/roles'),
     personal: () => request<PersonalInfo[]>('/configuracion/personal'),
+    crearPersonal: (data: {
+      nombreCompleto: string;
+      username: string;
+      password: string;
+      rolId: number;
+      pin?: string;
+      email?: string;
+    }) =>
+      request<PersonalInfo>('/configuracion/personal', {
+        method: 'POST',
+        body: data,
+      }),
+    actualizarPersonal: (
+      id: number | string,
+      data: {
+        nombreCompleto?: string;
+        username?: string;
+        password?: string;
+        rolId?: number;
+        pin?: string;
+        activo?: boolean;
+        email?: string;
+      },
+    ) =>
+      request<PersonalInfo>(`/configuracion/personal/${id}`, {
+        method: 'PATCH',
+        body: data,
+      }),
+    eliminarPersonal: (id: number | string) =>
+      request<{ id: number }>(`/configuracion/personal/${id}`, {
+        method: 'DELETE',
+      }),
     turnos: {
       abrir: (montoApertura: number) =>
         request<TurnoInfo>('/configuracion/turnos/abrir', {
@@ -630,10 +662,20 @@ export const api = {
           method: 'POST',
           body: data,
         }),
-      cerrar: (turnoId: number, efectivoContado: number, notas?: string) =>
+      cerrar: (
+        turnoId: number,
+        efectivoContado: number,
+        forzar = false,
+        motivo?: string,
+      ) =>
         request<TurnoInfo>(`/configuracion/turnos/${turnoId}/cerrar`, {
           method: 'POST',
-          body: { efectivoContado, notas },
+          body: {
+            efectivoFisico: efectivoContado,
+            efectivoContado,
+            forzar,
+            motivoForzado: motivo,
+          },
         }),
       activo: () => request<TurnoInfo | null>('/configuracion/turnos/activo'),
     },

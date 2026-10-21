@@ -6,6 +6,7 @@ import {
   CreateZonaDto,
   CreateMesaDto,
   CreatePersonalDto,
+  UpdatePersonalDto,
   AbrirTurnoDto,
   CerrarTurnoDto,
   CajaMovimientoDto,
@@ -167,7 +168,7 @@ export class ConfiguracionService {
   async findAllPersonal() {
     return this.prisma.withTenant(async (tx) =>
       tx.personal.findMany({
-        where: { activo: true, deletedAt: null },
+        where: { deletedAt: null },
         select: {
           id: true,
           nombreCompleto: true,
@@ -176,28 +177,75 @@ export class ConfiguracionService {
           rol: true,
           createdAt: true,
         },
+        orderBy: { id: 'asc' },
       }),
     );
   }
 
-  async updatePersonal(id: number, dto: Partial<CreatePersonalDto>) {
+  async updatePersonal(id: number, dto: UpdatePersonalDto) {
     return this.prisma.withTenant(async (tx) => {
+      const personal = await tx.personal.findUnique({ where: { id } });
+      if (!personal || personal.deletedAt) {
+        throw new NotFoundException('PERSONAL_NO_ENCONTRADO');
+      }
+
       const data: Prisma.PersonalUncheckedUpdateInput = {};
       if (dto.nombreCompleto) data.nombreCompleto = dto.nombreCompleto;
+      if (dto.username) data.username = dto.username;
       if (dto.rolId) data.rolId = dto.rolId;
-      if (dto.password) data.passwordHash = await bcrypt.hash(dto.password, 12);
-      if (dto.pin) data.pinAcceso = await bcrypt.hash(dto.pin, 12);
-      return tx.personal.update({ where: { id }, data, include: { rol: true } });
+      if (typeof dto.activo === 'boolean') data.activo = dto.activo;
+      if (dto.password && dto.password.trim().length >= 8) {
+        data.passwordHash = await bcrypt.hash(dto.password, 12);
+      }
+      if (dto.pin && dto.pin.trim().length >= 4) {
+        data.pinAcceso = await bcrypt.hash(dto.pin, 12);
+      } else if (dto.pin === '') {
+        data.pinAcceso = null;
+      }
+
+      return tx.personal.update({
+        where: { id },
+        data,
+        select: {
+          id: true,
+          nombreCompleto: true,
+          username: true,
+          activo: true,
+          rol: true,
+          createdAt: true,
+        },
+      });
     });
   }
 
-  async deactivatePersonal(id: number) {
-    return this.prisma.withTenant(async (tx) =>
-      tx.personal.update({
+  async deactivatePersonal(id: number, actorId?: number) {
+    const outcome = await this.prisma.withTenant(async (tx, tenantId) => {
+      const personal = await tx.personal.findUnique({ where: { id } });
+      if (!personal || personal.deletedAt) {
+        throw new NotFoundException('PERSONAL_NO_ENCONTRADO');
+      }
+      if (actorId && personal.id === actorId) {
+        throw new ConflictException('NO_PUEDES_ELIMINAR_TU_PROPIO_USUARIO');
+      }
+
+      const res = await tx.personal.update({
         where: { id },
         data: { activo: false, deletedAt: new Date() },
-      }),
+      });
+      return { res, username: personal.username, tenantId };
+    });
+
+    await this.audit.record(
+      actorId ?? null,
+      'ELIMINAR_PERSONAL',
+      'personal',
+      id.toString(),
+      null,
+      { username: outcome.username },
+      outcome.tenantId,
     );
+
+    return outcome.res;
   }
 
   async findAllRoles() {
@@ -309,11 +357,14 @@ export class ConfiguracionService {
 
       const apertura = new Decimal(lockedTurno.monto_apertura);
       const esperado = apertura.add(efectivoCobrado).add(ingresos).sub(retiros);
-      const fisico = new Decimal(dto.efectivoFisico);
+      const fisicoNum = dto.efectivoFisico ?? dto.efectivoContado ?? 0;
+      const fisico = new Decimal(fisicoNum);
       const diferencia = fisico.sub(esperado);
 
       const desgloseZ = {
         apertura: apertura.toFixed(2),
+        efectivoTeorico: esperado.toFixed(2),
+        efectivoContado: fisico.toFixed(2),
         ventasEfectivo: efectivoCobrado.toFixed(2),
         ventasOtros: otrosCobros.toFixed(2),
         ingresos: ingresos.toFixed(2),

@@ -1,4 +1,4 @@
-import { IsString, MinLength, MaxLength, IsOptional, IsEmail, IsInt, Length } from 'class-validator';
+import { IsString, MinLength, MaxLength, IsOptional, IsEmail, IsInt, Length, ValidateIf } from 'class-validator';
 
 export class CreatePersonalDto {
   @IsString()
@@ -16,6 +16,7 @@ export class CreatePersonalDto {
   password: string;
 
   @IsOptional()
+  @ValidateIf((o: CreatePersonalDto) => typeof o.pin === 'string' && o.pin.trim().length > 0)
   @IsString()
   @Length(4, 6)
   pin?: string;
