@@ -231,7 +231,7 @@ export default function ComanderoPage() {
     const mesaCorrespondiente = mesas.find((m) => m.id === orden.mesaId) || {
       id: orden.mesaId || 0,
       numeroMesa: orden.mesa?.numeroMesa || `Mesa #${orden.mesaId}`,
-      zonaId: orden.mesa?.zonaId || 0,
+      zona: orden.mesa?.zona,
       capacidad: orden.mesa?.capacidad || 4,
       estado: 'ocupada' as const,
     };
@@ -244,7 +244,7 @@ export default function ComanderoPage() {
     const mesaCorrespondiente = mesas.find((m) => m.id === orden.mesaId) || {
       id: orden.mesaId || 0,
       numeroMesa: orden.mesa?.numeroMesa || `Mesa #${orden.mesaId}`,
-      zonaId: orden.mesa?.zonaId || 0,
+      zona: orden.mesa?.zona,
       capacidad: orden.mesa?.capacidad || 4,
       estado: 'ocupada' as const,
     };

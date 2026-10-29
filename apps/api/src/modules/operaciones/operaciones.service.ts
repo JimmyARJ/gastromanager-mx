@@ -11,6 +11,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { InventarioService, StockBajoAlert } from '../inventario/inventario.service';
+import { ImpresionService } from '../impresion/impresion.service';
+import { PrintJob } from '@prisma/client';
 import {
   CreateOrdenDto,
   DetalleOrdenItemDto,
@@ -41,6 +43,7 @@ export class OperacionesService {
     private readonly audit: AuditService,
     private readonly realtime: RealtimeService,
     private readonly inventario: InventarioService,
+    private readonly impresion: ImpresionService,
   ) {}
 
   async findAllMesas() {
@@ -416,6 +419,7 @@ export class OperacionesService {
           count: 0,
           ronda: 0,
           alerts: [] as StockBajoAlert[],
+          printJobs: [] as PrintJob[],
         };
       }
 
@@ -447,17 +451,25 @@ export class OperacionesService {
         orden.meseroId,
       );
 
+      const printJobs = await this.impresion.encolarComandaEnTx(
+        tx,
+        tenantId,
+        id,
+        nuevaRonda,
+      );
+
       return {
         emitted: true as const,
         tenantId,
         count: result.count,
         ronda: nuevaRonda,
         alerts,
+        printJobs,
       };
     });
 
     if (!outcome.emitted) {
-      return { message: 'No hay items pendientes de enviar', count: 0 };
+      return { message: 'No hay items pendientes de enviar', count: 0, printJobs: [] };
     }
 
     // Emitir SSE estrictamente DESPUÉS del commit de la transacción
@@ -465,6 +477,8 @@ export class OperacionesService {
       ordenId: id.toString(),
       ronda: outcome.ronda,
     });
+
+    this.impresion.emitirEventosJobsCreados(outcome.tenantId, outcome.printJobs);
 
     for (const alert of outcome.alerts) {
       this.realtime.emit(outcome.tenantId, 'inventario.stock_bajo', {
@@ -481,6 +495,7 @@ export class OperacionesService {
       itemsEnviados: outcome.count,
       ronda: outcome.ronda,
       alertasStockBajo: outcome.alerts,
+      printJobs: outcome.printJobs,
     };
   }
 

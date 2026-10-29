@@ -1183,7 +1183,7 @@ export default function InventarioPage() {
                 <th className="py-2 px-3">Unidad</th>
                 <th className="py-2 px-3">Existencia en Sistema</th>
                 <th className="py-2 px-3">Estado</th>
-                <th className="py-2 px-3">Avisar como "bajo" cuando quede</th>
+                <th className="py-2 px-3">Avisar como &quot;bajo&quot; cuando quede</th>
                 <th className="py-2 px-3">Conteo Físico Real</th>
                 <th className="py-2 px-3">Diferencia Estimada</th>
               </tr>

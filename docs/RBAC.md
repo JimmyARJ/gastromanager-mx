@@ -7,8 +7,24 @@ El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se 
 
 | Rol | Permisos Otorgados | Acceso UI Principal |
 |---|---|---|
-| **Admin** | `*` (Incluye `billing:ver`, `billing:gestionar`, e inventario completo) | Dashboard, Configuración, Facturación, Inventario |
-| **Gerente** | `catalogo:*`, `ordenes:*`, `pagos:autorizar`, `mesas:*`, `personal:admin`, `reportes:ver`, `cocina:*`, `turnos:*`, `caja:movimientos`, `descuentos:autorizar`, `billing:ver`, `inventario:*`, `compras:registrar`, `recetas:editar` | Operación completa y consulta de estado de suscripción (sin `billing:gestionar`) |
-| **Cajero** | `catalogo:ver`, `mesas:ver`, `pagos:autorizar`, `ordenes:ver`, `turnos:abrir`, `turnos:cerrar`, `caja:movimientos` | Comandero, Caja |
-| **Mesero** | `catalogo:ver`, `ordenes:crear`, `ordenes:ver`, `ordenes:enviar`, `mesas:ver`, `mesas:limpiar` | Comandero |
+| **Admin** | `*` (Incluye `billing:ver`, `billing:gestionar`, `impresoras:*`, `imprimir:reimprimir` e inventario completo) | Dashboard, Configuración, Facturación, Inventario, Impresoras |
+| **Gerente** | `catalogo:*`, `ordenes:*`, `pagos:autorizar`, `mesas:*`, `personal:admin`, `reportes:ver`, `cocina:*`, `turnos:*`, `caja:movimientos`, `descuentos:autorizar`, `billing:ver`, `inventario:*`, `compras:registrar`, `recetas:editar`, `impresoras:ver`, `impresoras:configurar`, `imprimir:reimprimir` | Operación completa, configuración de impresoras/ruteo, reimpresión auditada y consulta de suscripción |
+| **Cajero** | `catalogo:ver`, `mesas:ver`, `pagos:autorizar`, `ordenes:ver`, `turnos:abrir`, `turnos:cerrar`, `caja:movimientos`, `impresoras:ver`, `imprimir:reimprimir` | Comandero, Caja, Impresión y Reimpresión de Tickets |
+| **Mesero** | `catalogo:ver`, `ordenes:crear`, `ordenes:ver`, `ordenes:enviar`, `mesas:ver`, `mesas:limpiar`, `impresoras:ver` | Comandero, Consulta de estado de impresoras |
 | **Cocinero / Bartender** | `ordenes:ver`, `cocina:ver`, `cocina:operar`, `inventario:merma` | KDS (Kitchen Display) y registro rápido de mermas |
+
+## Matriz Rol × Endpoint de Impresión (Sprint 3)
+
+| Endpoint | Permiso Requerido | Admin | Gerente | Cajero | Mesero | Cocinero |
+|---|---|:---:|:---:|:---:|:---:|:---:|
+| `GET /impresion/impresoras` | `impresoras:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `POST /impresion/impresoras` | `impresoras:configurar` | ✅ | ✅ | ❌ | ❌ | ❌ |
+| `PATCH /impresion/impresoras/:id` | `impresoras:configurar` | ✅ | ✅ | ❌ | ❌ | ❌ |
+| `DELETE /impresion/impresoras/:id` | `impresoras:configurar` | ✅ | ✅ | ❌ | ❌ | ❌ |
+| `GET /impresion/ruteo` | `impresoras:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `PUT /impresion/ruteo` | `impresoras:configurar` | ✅ | ✅ | ❌ | ❌ | ❌ |
+| `GET /impresion/jobs` | `impresoras:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `POST /impresion/jobs/prueba/:impresoraId` | `impresoras:configurar` | ✅ | ✅ | ❌ | ❌ | ❌ |
+| `POST /impresion/jobs/ticket/:ordenId` | `ordenes:ver` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `POST /impresion/jobs/corte/:turnoId` | `turnos:cerrar` | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `POST /impresion/jobs/reimprimir` | `imprimir:reimprimir` (Auditado) | ✅ | ✅ | ✅ | ❌ | ❌ |

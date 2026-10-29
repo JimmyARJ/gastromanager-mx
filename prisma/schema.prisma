@@ -29,13 +29,14 @@ model Tenant {
   configFiscal   Json?    @map("config_fiscal")
   ivaTasa        Decimal  @default(0.16) @map("iva_tasa") @db.Decimal(5, 4)
 
-  maxMesas    Int       @default(10) @map("max_mesas")
-  maxPersonal Int       @default(5) @map("max_personal")
-  timezone    String    @default("America/Mexico_City") @db.VarChar(50)
-  activo      Boolean   @default(true)
-  trialEndsAt DateTime? @map("trial_ends_at") @db.Timestamptz()
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+  maxMesas             Int       @default(10) @map("max_mesas")
+  maxPersonal          Int       @default(5) @map("max_personal")
+  impresionAutoComanda Boolean   @default(true) @map("impresion_auto_comanda")
+  timezone             String    @default("America/Mexico_City") @db.VarChar(50)
+  activo               Boolean   @default(true)
+  trialEndsAt          DateTime? @map("trial_ends_at") @db.Timestamptz()
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
 
   subscriptions   Subscription[]
   roles           Role[]
@@ -43,6 +44,7 @@ model Tenant {
   zonas           Zona[]
   mesas           Mesa[]
   impresoras      Impresora[]
+  printJobs       PrintJob[]
   categorias      Categoria[]
   modGrupos       ModificadorGrupo[]
   productos       Producto[]
@@ -194,19 +196,52 @@ model Mesa {
 }
 
 model Impresora {
-  id        Int     @id @default(autoincrement())
-  tenantId  String  @map("tenant_id") @db.Uuid
-  nombre    String  @db.VarChar(50)
-  tipo      String  @db.VarChar(20)
-  ipAddress String? @map("ip_address") @db.VarChar(45)
-  puerto    Int?
-  activa    Boolean @default(true)
+  id               Int       @id @default(autoincrement())
+  tenantId         String    @map("tenant_id") @db.Uuid
+  nombre           String    @db.VarChar(50)
+  tipo             String    @db.VarChar(20)
+  conexion         String    @default("red") @db.VarChar(20)
+  ipAddress        String?   @map("ip_address") @db.VarChar(45)
+  puerto           Int?      @default(9100)
+  usbDispositivo   String?   @map("usb_dispositivo") @db.VarChar(120)
+  anchoMm          Int       @default(80) @map("ancho_mm")
+  esPredeterminada Boolean   @default(false) @map("es_predeterminada")
+  activa           Boolean   @default(true)
+  estadoConexion   String    @default("desconectada") @map("estado_conexion") @db.VarChar(20)
+  ultimoHeartbeat  DateTime? @map("ultimo_heartbeat") @db.Timestamptz()
 
   tenant     Tenant      @relation(fields: [tenantId], references: [id])
   categorias Categoria[]
+  printJobs  PrintJob[]
 
   @@index([tenantId])
   @@map("impresoras")
+}
+
+model PrintJob {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  impresoraId   Int      @map("impresora_id")
+  tipo          String   @db.VarChar(20)
+  referencia    String   @db.VarChar(120)
+  ordenId       BigInt?  @map("orden_id")
+  ronda         Int?
+  turnoId       Int?     @map("turno_id")
+  estado        String   @default("PENDIENTE") @db.VarChar(20)
+  intentos      Int      @default(0)
+  error         String?  @db.Text
+  esReimpresion Boolean  @default(false) @map("es_reimpresion")
+  payload       Json     @default("{}")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  impresora Impresora @relation(fields: [impresoraId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, tipo, referencia, impresoraId])
+  @@index([tenantId, estado, createdAt])
+  @@index([impresoraId, estado])
+  @@map("print_jobs")
 }
 
 // ═══════════════════════════════════════════════════════

@@ -7,7 +7,7 @@ export interface TipConfig {
 }
 
 export type EstadoMesa = 'disponible' | 'ocupada' | 'reservada' | 'sucia';
-export type EstatusOrden = 'abierta' | 'cerrada' | 'cancelada';
+export type EstatusOrden = 'abierta' | 'cerrada' | 'cancelada' | 'REQUIERE_REVISION';
 export type EstadoDetalleOrden =
   | 'pendiente'
   | 'preparando'
@@ -30,6 +30,12 @@ export type SubscriptionStatus =
   | 'PAST_DUE'
   | 'SUSPENDED'
   | 'CANCELED';
+
+export type TipoImpresora = 'cocina' | 'barra' | 'caja';
+export type ConexionImpresora = 'red' | 'usb' | 'simulador';
+export type AnchoImpresora = 58 | 80;
+export type TipoPrintJob = 'COMANDA' | 'TICKET' | 'CORTE' | 'PRUEBA';
+export type EstadoPrintJob = 'PENDIENTE' | 'IMPRIMIENDO' | 'OK' | 'ERROR';
 
 export * from './plans';
 export * from './permissions';
