@@ -22,10 +22,13 @@ import {
   X,
   ReceiptText,
   Clock,
+  Printer,
+  RefreshCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn, formatMXN } from '@/lib/utils';
 import { CobroModal, CobroSubmitPayload } from '@/components/comandero/cobro-modal';
+import { TicketImpreso, TicketOrdenData } from '@/components/impresion/ticket';
 
 interface OrdenItem {
   lineId: string;
@@ -385,9 +388,10 @@ export default function ComanderoPage() {
       });
 
       await api.operaciones.cerrarOrden(ordenActiva.id);
+      await api.impresion.imprimirTicket(ordenActiva.id).catch(() => null);
       await cargarMapa();
 
-      toast.success(`Cuenta ${ordenActiva.folio} cobrada y cerrada exitosamente`);
+      toast.success(`Cuenta ${ordenActiva.folio} cobrada, cerrada y enviada a impresión`);
       setCobroOpen(false);
       setOrdenActiva(null);
       setItems([]);
@@ -397,6 +401,59 @@ export default function ComanderoPage() {
       const msg = err instanceof Error ? err.message : 'Error al procesar el cobro';
       toast.error(msg);
       throw err;
+    }
+  };
+
+  const [ticketImprimible, setTicketImprimible] = useState<TicketOrdenData | null>(null);
+  const [imprimiendoTicket, setImprimiendoTicket] = useState(false);
+
+  const handleImprimirTicket = async (orden: OrdenResponse, esReimpresion: boolean) => {
+    setImprimiendoTicket(true);
+    const mesaObj = mesas.find((m) => m.id === orden.mesaId);
+    const propinaTotal = (orden.pagos ?? []).reduce(
+      (acc, p) => acc + Number(p.propina || 0),
+      0,
+    );
+    const ticketData: TicketOrdenData = {
+      id: orden.id,
+      folio: orden.folio,
+      mesa: mesaObj ? mesaObj.numeroMesa : orden.mesa?.numeroMesa || 'Para llevar',
+      mesero: orden.mesero?.nombreCompleto || user?.nombreCompleto || user?.username || 'Mesero',
+      subtotal: orden.subtotal,
+      descuento: orden.descuento,
+      impuestos: orden.impuestos,
+      propina: propinaTotal > 0 ? propinaTotal.toFixed(2) : undefined,
+      total: orden.total,
+      esReimpresion,
+      esFolioProvisional: orden.folio.startsWith('PROV-'),
+      items: (orden.detalles ?? []).map((it) => ({
+        qty: Number(it.cantidad),
+        nombre: it.producto?.nombre ?? `Platillo #${it.productoId}`,
+        total: (Number(it.cantidad) * Number(it.precioUnitario)).toFixed(2),
+        notas: it.notas,
+      })),
+    };
+    setTicketImprimible(ticketData);
+
+    try {
+      if (esReimpresion) {
+        await api.impresion.reimprimir({
+          tipo: 'TICKET',
+          ordenId: Number(orden.id),
+          motivo: 'Reimpresión solicitada desde Comandero',
+        });
+        toast.success(`Reimpresión de ticket (${orden.folio}) encolada y registrada en auditoría`);
+      } else {
+        await api.impresion.imprimirTicket(orden.id);
+        toast.success(`Ticket (${orden.folio}) enviado a impresora de caja`);
+      }
+    } catch {
+      toast.info('Sin impresora térmica activa en caja; abriendo diálogo de impresión del navegador...');
+      setTimeout(() => {
+        if (typeof window !== 'undefined') window.print();
+      }, 150);
+    } finally {
+      setImprimiendoTicket(false);
     }
   };
 
@@ -612,6 +669,22 @@ export default function ComanderoPage() {
                             className="touch-action flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 py-2.5 text-xs font-bold text-black shadow-lg shadow-emerald-500/20 transition-all"
                           >
                             <ReceiptText size={13} /> Cobrar y Cerrar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={imprimiendoTicket}
+                            onClick={() => void handleImprimirTicket(ord, false)}
+                            className="touch-action flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 py-2 text-[11px] font-semibold text-zinc-200 transition-all"
+                          >
+                            <Printer size={12} /> Imprimir Ticket
+                          </button>
+                          <button
+                            type="button"
+                            disabled={imprimiendoTicket}
+                            onClick={() => void handleImprimirTicket(ord, true)}
+                            className="touch-action flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 py-2 text-[11px] font-semibold text-amber-300 transition-all"
+                          >
+                            <RefreshCw size={12} /> Reimprimir
                           </button>
                         </div>
                       </div>
@@ -1048,6 +1121,26 @@ export default function ComanderoPage() {
                 <CreditCard size={15} />
                 Cobrar Cuenta
               </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={imprimiendoTicket}
+                  onClick={() => void handleImprimirTicket(ordenActiva, false)}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 py-2 text-[11px] font-semibold text-zinc-200 transition-colors"
+                >
+                  <Printer size={13} />
+                  Imprimir Ticket
+                </button>
+                <button
+                  type="button"
+                  disabled={imprimiendoTicket}
+                  onClick={() => void handleImprimirTicket(ordenActiva, true)}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 py-2 text-[11px] font-semibold text-amber-300 transition-colors"
+                >
+                  <RefreshCw size={13} />
+                  Reimprimir Ticket
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1225,6 +1318,17 @@ export default function ComanderoPage() {
           onClose={() => setCobroOpen(false)}
           totalOriginal={Number(ordenActiva.total)}
           onCobrar={handleCobrar}
+        />
+      )}
+
+      {ticketImprimible && (
+        <TicketImpreso
+          orden={ticketImprimible}
+          empresa={{
+            nombre: 'GastroManager MX',
+            direccion: 'Sucursal Principal',
+            rfc: 'XAXX010101000',
+          }}
         />
       )}
     </div>

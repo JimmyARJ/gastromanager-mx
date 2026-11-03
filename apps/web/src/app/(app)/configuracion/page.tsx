@@ -9,6 +9,11 @@ import {
   TurnoInfo,
   BillingStatusResponse,
   BillingInterval,
+  ImpresoraItem,
+  RuteoEstacionesResponse,
+  PrintJobItem,
+  PrintAgentItem,
+  EmparejamientoAgenteResponse,
 } from '@/lib/api';
 import { useEffect, useState, useCallback } from 'react';
 import {
@@ -27,11 +32,17 @@ import {
   X,
   Lock,
   KeyRound,
+  Printer,
+  Wifi,
+  Usb,
+  Cpu,
+  Copy,
+  AlertCircle,
 } from 'lucide-react';
 import { formatMXN, formatMontoInputMX, parseMontoMX } from '@/lib/utils';
 import { toast } from 'sonner';
 
-type ConfigTab = 'turnos' | 'zonas' | 'personal' | 'roles' | 'billing';
+type ConfigTab = 'turnos' | 'zonas' | 'impresoras' | 'personal' | 'roles' | 'billing';
 
 export default function ConfiguracionPage() {
   const { user } = useAuth();
@@ -77,6 +88,67 @@ export default function ConfiguracionPage() {
 
   const canViewBilling = user?.rol === 'admin' || user?.rol === 'gerente';
   const canManageBilling = user?.rol === 'admin';
+  const canConfigurePrinters = user?.rol === 'admin' || user?.rol === 'gerente';
+
+  // Estados para Impresoras, Ruteo, Agentes y Trabajos (Sprint 3)
+  const [impresoras, setImpresoras] = useState<ImpresoraItem[]>([]);
+  const [ruteoData, setRuteoData] = useState<RuteoEstacionesResponse | null>(null);
+  const [asignacionesRuteo, setAsignacionesRuteo] = useState<Record<number, number | null>>({});
+  const [impresionAutoComanda, setImpresionAutoComanda] = useState(true);
+  const [printJobs, setPrintJobs] = useState<PrintJobItem[]>([]);
+  const [agentes, setAgentes] = useState<PrintAgentItem[]>([]);
+  const [impresorasError, setImpresorasError] = useState<string | null>(null);
+  const [guardandoImpresora, setGuardandoImpresora] = useState(false);
+  const [nuevaImpresora, setNuevaImpresora] = useState<{
+    nombre: string;
+    tipo: 'cocina' | 'barra' | 'caja';
+    conexion: 'red' | 'usb' | 'simulador';
+    ipAddress: string;
+    puerto: string;
+    usbDispositivo: string;
+    anchoMm: 58 | 80;
+    esPredeterminada: boolean;
+  }>({
+    nombre: '',
+    tipo: 'cocina',
+    conexion: 'red',
+    ipAddress: '192.168.1.50',
+    puerto: '9100',
+    usbDispositivo: '',
+    anchoMm: 80,
+    esPredeterminada: false,
+  });
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [nuevoAgenteNombre, setNuevoAgenteNombre] = useState('PC Caja Principal');
+  const [emparejamientoGenerado, setEmparejamientoGenerado] =
+    useState<EmparejamientoAgenteResponse | null>(null);
+
+  const cargarImpresoras = useCallback(async () => {
+    if (!user) return;
+    try {
+      const [imps, rut, jbs, ags] = await Promise.all([
+        api.impresion.impresoras(),
+        api.impresion.ruteo(),
+        api.impresion.jobs(),
+        api.impresion.agentes(),
+      ]);
+      setImpresoras(imps);
+      setRuteoData(rut);
+      setImpresionAutoComanda(rut.impresionAutoComanda);
+      const mapAsig: Record<number, number | null> = {};
+      for (const c of rut.categorias) {
+        mapAsig[c.id] = c.impresoraId ?? null;
+      }
+      setAsignacionesRuteo(mapAsig);
+      setPrintJobs(jbs);
+      setAgentes(ags);
+      setImpresorasError(null);
+    } catch (err: unknown) {
+      setImpresorasError(
+        err instanceof Error ? err.message : 'No se pudo cargar la configuración de impresoras',
+      );
+    }
+  }, [user]);
 
   const cargarDatos = useCallback(async () => {
     if (!user) return;
@@ -88,6 +160,7 @@ export default function ConfiguracionPage() {
         api.configuracion.turnos.activo().catch(() => null),
         canViewBilling ? api.billing.status().catch(() => null) : Promise.resolve(null),
       ]);
+      void cargarImpresoras();
       setZonas(z);
       if (z.length > 0) {
         setNuevaMesaForm((prev) => ({ ...prev, zonaId: prev.zonaId || z[0].id }));
@@ -107,7 +180,31 @@ export default function ConfiguracionPage() {
     } finally {
       setLoading(false);
     }
-  }, [user, canViewBilling]);
+  }, [user, canViewBilling, cargarImpresoras]);
+
+  // Suscripción en vivo por SSE para estado de impresoras, agentes y trabajos de impresión
+  useEffect(() => {
+    if (!user) return;
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource('/api/realtime/stream', { withCredentials: true });
+      es.onmessage = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.data) as { type?: string };
+          if (parsed.type && parsed.type.startsWith('print.')) {
+            void cargarImpresoras();
+          }
+        } catch {
+          void cargarImpresoras();
+        }
+      };
+    } catch {
+      // Fallback silencioso si EventSource no está disponible
+    }
+    return () => {
+      if (es) es.close();
+    };
+  }, [user, cargarImpresoras]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -397,9 +494,136 @@ export default function ConfiguracionPage() {
     }
   };
 
+  const handleCrearImpresora = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nuevaImpresora.nombre.trim()) return;
+    setGuardandoImpresora(true);
+    try {
+      await api.impresion.crearImpresora({
+        nombre: nuevaImpresora.nombre.trim(),
+        tipo: nuevaImpresora.tipo,
+        conexion: nuevaImpresora.conexion,
+        ipAddress:
+          nuevaImpresora.conexion === 'red' ? nuevaImpresora.ipAddress.trim() : undefined,
+        puerto:
+          nuevaImpresora.conexion === 'red' ? Number(nuevaImpresora.puerto) || 9100 : undefined,
+        usbDispositivo:
+          nuevaImpresora.conexion === 'usb' ? nuevaImpresora.usbDispositivo.trim() : undefined,
+        anchoMm: nuevaImpresora.anchoMm,
+        esPredeterminada: nuevaImpresora.esPredeterminada,
+        activa: true,
+      });
+      toast.success(`Impresora "${nuevaImpresora.nombre.trim()}" registrada`);
+      setNuevaImpresora((prev) => ({ ...prev, nombre: '', esPredeterminada: false }));
+      await cargarImpresoras();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al registrar impresora');
+    } finally {
+      setGuardandoImpresora(false);
+    }
+  };
+
+  const handleToggleImpresoraActiva = async (imp: ImpresoraItem) => {
+    try {
+      await api.impresion.actualizarImpresora(imp.id, { activa: !imp.activa });
+      toast.success(
+        `Impresora "${imp.nombre}" ${!imp.activa ? 'activada' : 'desactivada'}`,
+      );
+      await cargarImpresoras();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al actualizar impresora');
+    }
+  };
+
+  const handleEliminarImpresora = async (imp: ImpresoraItem) => {
+    try {
+      await api.impresion.eliminarImpresora(imp.id);
+      toast.success(`Impresora "${imp.nombre}" eliminada`);
+      await cargarImpresoras();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo eliminar la impresora');
+    }
+  };
+
+  const handlePruebaImpresora = async (imp: ImpresoraItem) => {
+    try {
+      await api.impresion.pruebaImpresora(imp.id);
+      toast.success(
+        `Página de prueba enviada a la cola de "${imp.nombre}" (${imp.anchoMm} mm)`,
+      );
+      await cargarImpresoras();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al encolar prueba de impresión');
+    }
+  };
+
+  const handleGuardarRuteo = async () => {
+    setGuardandoImpresora(true);
+    try {
+      const asignaciones = Object.entries(asignacionesRuteo).map(([catId, impId]) => ({
+        categoriaId: Number(catId),
+        impresoraId: impId,
+      }));
+      await api.impresion.actualizarRuteo({
+        impresionAutoComanda,
+        asignaciones,
+      });
+      toast.success('Ruteo por estación e impresión automática actualizados');
+      await cargarImpresoras();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al guardar ruteo');
+    } finally {
+      setGuardandoImpresora(false);
+    }
+  };
+
+  const handleGenerarCodigoAgente = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nuevoAgenteNombre.trim()) return;
+    try {
+      const res = await api.impresion.crearEmparejamientoAgente(nuevoAgenteNombre.trim());
+      setEmparejamientoGenerado(res);
+      toast.success('Código de emparejamiento de un solo uso generado');
+      await cargarImpresoras();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al generar emparejamiento');
+    }
+  };
+
+  const handleRevocarAgente = async (ag: PrintAgentItem) => {
+    try {
+      await api.impresion.revocarAgente(ag.id);
+      toast.success(`Credencial del agente "${ag.nombre}" revocada`);
+      await cargarImpresoras();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Error al revocar agente');
+    }
+  };
+
+  const handleImprimirCorteZ = async (turnoId: number, esReimpresion: boolean) => {
+    try {
+      if (esReimpresion) {
+        await api.impresion.reimprimir({
+          tipo: 'CORTE',
+          turnoId,
+          motivo: 'Reimpresión de corte Z desde panel de configuración',
+        });
+        toast.success('Reimpresión de Corte Z enviada a impresora de caja (auditada)');
+      } else {
+        await api.impresion.imprimirCorte(turnoId);
+        toast.success('Corte Z enviado a impresora de caja');
+      }
+      await cargarImpresoras();
+    } catch {
+      toast.info('Sin impresora de caja activa: abriendo diálogo de impresión del navegador');
+      window.print();
+    }
+  };
+
   const tabs = [
     { key: 'turnos' as const, label: 'Turno y Caja', icon: Wallet },
     { key: 'zonas' as const, label: 'Zonas y Mesas', icon: MapPin },
+    { key: 'impresoras' as const, label: 'Impresoras', icon: Printer },
     { key: 'personal' as const, label: 'Personal', icon: Users },
     { key: 'roles' as const, label: 'Roles', icon: Shield },
     ...(canViewBilling
@@ -622,6 +846,23 @@ export default function ConfiguracionPage() {
                       <span>{formatMXN(ultimoCorte.desgloseZ.propinas)}</span>
                     </div>
                   </div>
+
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => void handleImprimirCorteZ(ultimoCorte.id, false)}
+                      className="btn btn-primary inline-flex items-center gap-1.5 text-xs py-2 px-3 font-semibold"
+                    >
+                      <Printer size={14} /> Imprimir Corte Z
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleImprimirCorteZ(ultimoCorte.id, true)}
+                      className="btn border border-white/15 bg-white/5 hover:bg-white/10 inline-flex items-center gap-1.5 text-xs py-2 px-3 font-medium text-zinc-200"
+                    >
+                      <RefreshCw size={13} /> Reimprimir Corte Z (Auditado)
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -746,6 +987,572 @@ export default function ConfiguracionPage() {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {tab === 'impresoras' && (
+            <div className="space-y-6">
+              {impresorasError && (
+                <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-xs text-red-200 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle size={16} className="text-red-400 shrink-0" />
+                    <span>{impresorasError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void cargarImpresoras()}
+                    className="rounded-lg bg-red-500/20 px-3 py-1.5 text-xs font-semibold hover:bg-red-500/30"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              )}
+
+              {/* 1. Agente Local de Impresión (Windows Service) y Asistente de Emparejamiento */}
+              <div className="card space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Cpu size={16} className="text-indigo-400" />
+                      Agente Local de Impresión (PC de Caja Windows)
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      Recibe comandas y tickets desde la nube o por LAN e imprime por TCP 9100 o USB sin diálogo del navegador.
+                    </p>
+                  </div>
+
+                  {canConfigurePrinters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWizardOpen((v) => !v);
+                        setEmparejamientoGenerado(null);
+                      }}
+                      className="btn btn-primary inline-flex items-center gap-1.5 text-xs py-2 px-3 font-semibold"
+                    >
+                      <Plus size={14} />
+                      {wizardOpen ? 'Cerrar Asistente' : 'Emparejar PC de Caja'}
+                    </button>
+                  )}
+                </div>
+
+                {wizardOpen && canConfigurePrinters && (
+                  <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-4 space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-300">
+                      Asistente de Emparejamiento con Código de Un Solo Uso
+                    </h4>
+                    <form onSubmit={handleGenerarCodigoAgente} className="flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={nuevoAgenteNombre}
+                        onChange={(e) => setNuevoAgenteNombre(e.target.value)}
+                        placeholder="Nombre del equipo (ej. PC Caja Principal)"
+                        className="input flex-1 min-w-[220px] text-xs"
+                      />
+                      <button type="submit" className="btn btn-primary text-xs font-semibold">
+                        Generar Código de Emparejamiento (15 min)
+                      </button>
+                    </form>
+
+                    {emparejamientoGenerado && (
+                      <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs text-emerald-200 font-semibold">
+                            Código de un solo uso para &quot;{emparejamientoGenerado.nombre}&quot;:
+                          </span>
+                          <span className="text-[11px] text-zinc-400">
+                            Expira: {new Date(emparejamientoGenerado.expiraEn).toLocaleTimeString('es-MX')}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <code className="rounded-lg bg-black/60 px-3 py-1.5 text-base font-bold tracking-widest text-emerald-300 font-mono border border-emerald-500/30">
+                            {emparejamientoGenerado.codigo}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(emparejamientoGenerado.codigo);
+                              toast.success('Código copiado al portapapeles');
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/10"
+                          >
+                            <Copy size={13} /> Copiar
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-zinc-300">
+                          Ejecuta en PowerShell como Administrador en la PC de caja Windows:
+                        </p>
+                        <pre className="overflow-x-auto rounded-lg bg-black/70 p-2 text-[11px] text-zinc-200 font-mono">
+                          {`.\\apps\\print-agent\\scripts\\install-windows-service.ps1 -PairingCode "${emparejamientoGenerado.codigo}"`}
+                        </pre>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {agentes.length === 0 ? (
+                  <div className="rounded-xl border border-white/5 bg-black/20 p-4 text-xs text-zinc-400">
+                    No hay agentes locales emparejados todavía. Si no hay agente activo, el sistema usará automáticamente la impresión de respaldo del navegador (<code>window.print()</code>).
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {agentes.map((ag) => {
+                      const isActivo = ag.estado === 'ACTIVO';
+                      const isRevocado = ag.estado === 'REVOCADO';
+                      return (
+                        <div
+                          key={ag.id}
+                          className="rounded-xl border border-white/10 bg-black/30 p-3 flex items-center justify-between gap-3"
+                        >
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-white">{ag.nombre}</span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  isActivo
+                                    ? 'bg-emerald-500/20 text-emerald-300'
+                                    : isRevocado
+                                      ? 'bg-red-500/20 text-red-300'
+                                      : 'bg-amber-500/20 text-amber-300'
+                                }`}
+                              >
+                                {ag.estado}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-zinc-400 mt-1">
+                              {ag.ultimoSeen
+                                ? `Último latido: ${new Date(ag.ultimoSeen).toLocaleString('es-MX')}`
+                                : 'Sin conexión registrada aún'}
+                            </div>
+                          </div>
+                          {canConfigurePrinters && ag.estado !== 'REVOCADO' && (
+                            <button
+                              type="button"
+                              onClick={() => void handleRevocarAgente(ag)}
+                              className="rounded-lg bg-red-500/15 px-2.5 py-1 text-xs font-medium text-red-300 hover:bg-red-500/25"
+                            >
+                              Revocar
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* 2. Alta y Listado de Impresoras Térmicas */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                {canConfigurePrinters && (
+                  <form onSubmit={handleCrearImpresora} className="card space-y-3">
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Plus size={15} className="text-indigo-400" />
+                      Registrar Impresora Térmica
+                    </h3>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Nombre de estación / impresora *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={nuevaImpresora.nombre}
+                        onChange={(e) =>
+                          setNuevaImpresora({ ...nuevaImpresora, nombre: e.target.value })
+                        }
+                        placeholder="Ej. Cocina Caliente, Barra, Caja Principal"
+                        className="input w-full text-xs"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                          Tipo de estación
+                        </label>
+                        <select
+                          value={nuevaImpresora.tipo}
+                          onChange={(e) =>
+                            setNuevaImpresora({
+                              ...nuevaImpresora,
+                              tipo: e.target.value as 'cocina' | 'barra' | 'caja',
+                            })
+                          }
+                          className="input w-full text-xs"
+                        >
+                          <option value="cocina">Cocina (Comandas)</option>
+                          <option value="barra">Barra / Bebidas</option>
+                          <option value="caja">Caja (Tickets y Corte Z)</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                          Ancho de papel
+                        </label>
+                        <select
+                          value={nuevaImpresora.anchoMm}
+                          onChange={(e) =>
+                            setNuevaImpresora({
+                              ...nuevaImpresora,
+                              anchoMm: Number(e.target.value) === 58 ? 58 : 80,
+                            })
+                          }
+                          className="input w-full text-xs"
+                        >
+                          <option value={80}>80 mm (48 columnas)</option>
+                          <option value={58}>58 mm (32 columnas)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                        Tipo de conexión física
+                      </label>
+                      <select
+                        value={nuevaImpresora.conexion}
+                        onChange={(e) =>
+                          setNuevaImpresora({
+                            ...nuevaImpresora,
+                            conexion: e.target.value as 'red' | 'usb' | 'simulador',
+                          })
+                        }
+                        className="input w-full text-xs"
+                      >
+                        <option value="red">Red Ethernet / Wi-Fi (TCP 9100)</option>
+                        <option value="usb">USB en PC de Caja (Spooler Windows)</option>
+                        <option value="simulador">Simulador ESC/POS Local</option>
+                      </select>
+                    </div>
+
+                    {nuevaImpresora.conexion === 'red' && (
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="col-span-2">
+                          <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                            Dirección IP LAN
+                          </label>
+                          <input
+                            type="text"
+                            value={nuevaImpresora.ipAddress}
+                            onChange={(e) =>
+                              setNuevaImpresora({ ...nuevaImpresora, ipAddress: e.target.value })
+                            }
+                            placeholder="192.168.1.50"
+                            className="input w-full text-xs font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                            Puerto
+                          </label>
+                          <input
+                            type="number"
+                            value={nuevaImpresora.puerto}
+                            onChange={(e) =>
+                              setNuevaImpresora({ ...nuevaImpresora, puerto: e.target.value })
+                            }
+                            placeholder="9100"
+                            className="input w-full text-xs font-mono"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {nuevaImpresora.conexion === 'usb' && (
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                          Nombre de recurso USB compartido en Windows
+                        </label>
+                        <input
+                          type="text"
+                          value={nuevaImpresora.usbDispositivo}
+                          onChange={(e) =>
+                            setNuevaImpresora({
+                              ...nuevaImpresora,
+                              usbDispositivo: e.target.value,
+                            })
+                          }
+                          placeholder="Ej. EPSON_TM_T20"
+                          className="input w-full text-xs font-mono"
+                        />
+                      </div>
+                    )}
+
+                    <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer pt-1">
+                      <input
+                        type="checkbox"
+                        checked={nuevaImpresora.esPredeterminada}
+                        onChange={(e) =>
+                          setNuevaImpresora({
+                            ...nuevaImpresora,
+                            esPredeterminada: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>Establecer como impresora predeterminada de su estación</span>
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={guardandoImpresora}
+                      className="btn btn-primary w-full text-xs py-2.5 font-semibold"
+                    >
+                      {guardandoImpresora ? 'Guardando...' : 'Guardar Impresora'}
+                    </button>
+                  </form>
+                )}
+
+                <div className={canConfigurePrinters ? 'lg:col-span-2 space-y-3' : 'lg:col-span-3 space-y-3'}>
+                  <div className="card space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                        <Printer size={16} className="text-indigo-400" />
+                        Impresoras Registradas ({impresoras.length})
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => void cargarImpresoras()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-zinc-300 hover:bg-white/10"
+                      >
+                        <RefreshCw size={12} /> Actualizar
+                      </button>
+                    </div>
+
+                    {impresoras.length === 0 ? (
+                      <div className="rounded-xl border border-white/5 bg-black/20 p-8 text-center text-xs text-zinc-400">
+                        No hay impresoras configuradas en este restaurante. Registra una impresora de Cocina, Barra o Caja para activar el ruteo térmico.
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {impresoras.map((imp) => {
+                          const isOnline = imp.estadoConexion === 'ONLINE';
+                          return (
+                            <div
+                              key={imp.id}
+                              className="rounded-xl border border-white/10 bg-black/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                            >
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-sm font-bold text-white">{imp.nombre}</span>
+                                  <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-indigo-300">
+                                    {imp.tipo}
+                                  </span>
+                                  <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-mono text-zinc-300">
+                                    {imp.anchoMm} mm
+                                  </span>
+                                  {imp.esPredeterminada && (
+                                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                                      Predeterminada
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                      !imp.activa
+                                        ? 'bg-zinc-700 text-zinc-400'
+                                        : isOnline
+                                          ? 'bg-emerald-500/20 text-emerald-300'
+                                          : 'bg-amber-500/20 text-amber-300'
+                                    }`}
+                                  >
+                                    {!imp.activa ? 'INACTIVA' : imp.estadoConexion}
+                                  </span>
+                                </div>
+
+                                <div className="text-xs text-zinc-400 flex items-center gap-2 font-mono">
+                                  {imp.conexion === 'usb' ? (
+                                    <>
+                                      <Usb size={12} />
+                                      <span>USB: {imp.usbDispositivo || 'Sin recurso'}</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Wifi size={12} />
+                                      <span>
+                                        {imp.conexion.toUpperCase()}: {imp.ipAddress || '127.0.0.1'}:
+                                        {imp.puerto ?? 9100}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+
+                              {canConfigurePrinters && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handlePruebaImpresora(imp)}
+                                    className="rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25"
+                                  >
+                                    Página de Prueba
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleToggleImpresoraActiva(imp)}
+                                    className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-zinc-300 hover:bg-white/10"
+                                  >
+                                    {imp.activa ? 'Desactivar' : 'Activar'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleEliminarImpresora(imp)}
+                                    className="rounded-lg bg-red-500/15 px-2.5 py-1 text-xs text-red-300 hover:bg-red-500/25"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. Ruteo por Estación (Categoría -> Impresora) e Impresión Automática */}
+              <div className="card space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-white">
+                      Ruteo de Comandas por Estación (Categoría → Impresora)
+                    </h3>
+                    <p className="text-xs text-zinc-400">
+                      Cuando una orden tiene platillos de varias categorías (ej. Tacos y Bebidas), cada estación recibe únicamente sus renglones.
+                    </p>
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs font-semibold text-emerald-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      disabled={!canConfigurePrinters}
+                      checked={impresionAutoComanda}
+                      onChange={(e) => setImpresionAutoComanda(e.target.checked)}
+                    />
+                    <span>Imprimir comanda automáticamente al enviar a cocina</span>
+                  </label>
+                </div>
+
+                {!ruteoData || ruteoData.categorias.length === 0 ? (
+                  <div className="text-xs text-zinc-400">
+                    No hay categorías activas en el catálogo para asignar ruteo.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {ruteoData.categorias.map((cat) => (
+                      <div
+                        key={cat.id}
+                        className="rounded-xl border border-white/10 bg-black/30 p-3 space-y-1.5"
+                      >
+                        <div className="text-xs font-bold text-white">{cat.nombre}</div>
+                        <select
+                          disabled={!canConfigurePrinters}
+                          value={asignacionesRuteo[cat.id] ?? ''}
+                          onChange={(e) =>
+                            setAsignacionesRuteo((prev) => ({
+                              ...prev,
+                              [cat.id]: e.target.value ? Number(e.target.value) : null,
+                            }))
+                          }
+                          className="input w-full text-xs"
+                        >
+                          <option value="">Impresora predeterminada de Cocina (Fallback)</option>
+                          {impresoras
+                            .filter((i) => i.activa)
+                            .map((imp) => (
+                              <option key={imp.id} value={imp.id}>
+                                {imp.nombre} ({imp.tipo.toUpperCase()} · {imp.anchoMm}mm)
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {canConfigurePrinters && (
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="button"
+                      disabled={guardandoImpresora}
+                      onClick={() => void handleGuardarRuteo()}
+                      className="btn btn-primary text-xs py-2 px-4 font-semibold"
+                    >
+                      Guardar Configuración de Ruteo
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* 4. Cola Reciente de Trabajos de Impresión (PrintJob) */}
+              <div className="card space-y-3">
+                <h3 className="text-sm font-bold text-white">
+                  Cola Reciente de Impresión ({printJobs.length})
+                </h3>
+                {printJobs.length === 0 ? (
+                  <div className="text-xs text-zinc-400">
+                    Aún no hay trabajos en la cola de impresión.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-white/10 text-zinc-400">
+                          <th className="py-2 pr-3">Tipo</th>
+                          <th className="py-2 pr-3">Impresora</th>
+                          <th className="py-2 pr-3">Referencia</th>
+                          <th className="py-2 pr-3">Estado</th>
+                          <th className="py-2 pr-3">Intentos</th>
+                          <th className="py-2">Fecha</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {printJobs.slice(0, 15).map((job) => (
+                          <tr key={job.id}>
+                            <td className="py-2 pr-3 font-bold">
+                              <span>{job.tipo}</span>
+                              {job.esReimpresion && (
+                                <span className="ml-1.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
+                                  REIMPRESIÓN
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 pr-3">{job.impresora?.nombre ?? `#${job.impresoraId}`}</td>
+                            <td className="py-2 pr-3 font-mono text-[11px] text-zinc-400">
+                              {job.referencia}
+                            </td>
+                            <td className="py-2 pr-3">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  job.estado === 'OK'
+                                    ? 'bg-emerald-500/20 text-emerald-300'
+                                    : job.estado === 'ERROR'
+                                      ? 'bg-red-500/20 text-red-300'
+                                      : 'bg-blue-500/20 text-blue-300'
+                                }`}
+                              >
+                                {job.estado}
+                              </span>
+                              {job.error && (
+                                <span className="block text-[10px] text-red-400 mt-0.5">
+                                  {job.error}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 pr-3 font-mono">{job.intentos}</td>
+                            <td className="py-2 text-zinc-400">
+                              {new Date(job.createdAt).toLocaleTimeString('es-MX')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

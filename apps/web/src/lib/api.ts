@@ -415,6 +415,75 @@ interface RequestOptions {
   body?: unknown;
 }
 
+export interface ImpresoraItem {
+  id: number;
+  nombre: string;
+  tipo: 'cocina' | 'barra' | 'caja' | string;
+  conexion: 'red' | 'usb' | 'simulador' | string;
+  ipAddress: string | null;
+  puerto: number | null;
+  usbDispositivo: string | null;
+  anchoMm: number;
+  esPredeterminada: boolean;
+  activa: boolean;
+  estadoConexion: 'ONLINE' | 'OFFLINE' | 'ERROR' | 'desconectada' | string;
+  ultimoHeartbeat: string | null;
+  categorias?: Array<{ id: number; nombre: string }>;
+}
+
+export interface RuteoEstacionesResponse {
+  impresionAutoComanda: boolean;
+  impresoras: ImpresoraItem[];
+  categorias: Array<
+    Categoria & {
+      impresoraId?: number | null;
+      impresora?: ImpresoraItem | null;
+    }
+  >;
+}
+
+export interface PrintJobItem {
+  id: string;
+  impresoraId: number;
+  tipo: 'COMANDA' | 'TICKET' | 'CORTE' | 'PRUEBA' | string;
+  referencia: string;
+  ordenId: string | null;
+  ronda: number | null;
+  turnoId: number | null;
+  estado: 'PENDIENTE' | 'IMPRIMIENDO' | 'OK' | 'ERROR' | string;
+  intentos: number;
+  error: string | null;
+  esReimpresion: boolean;
+  payload: Record<string, unknown>;
+  createdAt: string;
+  impresora?: {
+    id: number;
+    nombre: string;
+    tipo: string;
+    anchoMm: number;
+    conexion: string;
+  };
+}
+
+export interface PrintAgentItem {
+  id: string;
+  nombre: string;
+  estado: 'PENDIENTE_EMPAREJAR' | 'ACTIVO' | 'REVOCADO' | string;
+  version: string | null;
+  ultimoSeen: string | null;
+  pairingExpiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EmparejamientoAgenteResponse {
+  id: string;
+  nombre: string;
+  estado: string;
+  codigo: string;
+  expiraEn: string;
+}
+
 export interface ApiErrorPayload {
   mensaje?: string;
   message?: string;
@@ -821,5 +890,95 @@ export const api = {
         `/inventario/reportes${qs ? `?${qs}` : ''}`,
       );
     },
+  },
+  impresion: {
+    impresoras: () => request<ImpresoraItem[]>('/impresion/impresoras'),
+    crearImpresora: (data: {
+      nombre: string;
+      tipo: 'cocina' | 'barra' | 'caja';
+      conexion?: 'red' | 'usb' | 'simulador';
+      ipAddress?: string;
+      puerto?: number;
+      usbDispositivo?: string;
+      anchoMm?: 58 | 80;
+      esPredeterminada?: boolean;
+      activa?: boolean;
+    }) =>
+      request<ImpresoraItem>('/impresion/impresoras', {
+        method: 'POST',
+        body: data,
+      }),
+    actualizarImpresora: (
+      id: number,
+      data: {
+        nombre?: string;
+        tipo?: 'cocina' | 'barra' | 'caja';
+        conexion?: 'red' | 'usb' | 'simulador';
+        ipAddress?: string | null;
+        puerto?: number;
+        usbDispositivo?: string | null;
+        anchoMm?: 58 | 80;
+        esPredeterminada?: boolean;
+        activa?: boolean;
+      },
+    ) =>
+      request<ImpresoraItem>(`/impresion/impresoras/${id}`, {
+        method: 'PATCH',
+        body: data,
+      }),
+    eliminarImpresora: (id: number) =>
+      request<{ deleted: boolean; id: number }>(`/impresion/impresoras/${id}`, {
+        method: 'DELETE',
+      }),
+    ruteo: () => request<RuteoEstacionesResponse>('/impresion/ruteo'),
+    actualizarRuteo: (data: {
+      impresionAutoComanda?: boolean;
+      asignaciones?: Array<{ categoriaId: number; impresoraId: number | null }>;
+    }) =>
+      request<RuteoEstacionesResponse>('/impresion/ruteo', {
+        method: 'PUT',
+        body: data,
+      }),
+    jobs: (estado?: string) =>
+      request<PrintJobItem[]>(
+        `/impresion/jobs${estado ? `?estado=${encodeURIComponent(estado)}` : ''}`,
+      ),
+    pruebaImpresora: (impresoraId: number) =>
+      request<PrintJobItem>(`/impresion/jobs/prueba/${impresoraId}`, {
+        method: 'POST',
+      }),
+    imprimirTicket: (ordenId: string | number) =>
+      request<PrintJobItem>(`/impresion/jobs/ticket/${ordenId}`, {
+        method: 'POST',
+      }),
+    imprimirCorte: (turnoId: number) =>
+      request<PrintJobItem>(`/impresion/jobs/corte/${turnoId}`, {
+        method: 'POST',
+      }),
+    reimprimir: (data: {
+      tipo: 'COMANDA' | 'TICKET' | 'CORTE';
+      ordenId?: number;
+      ronda?: number;
+      turnoId?: number;
+      impresoraId?: number;
+      motivo?: string;
+    }) =>
+      request<PrintJobItem | PrintJobItem[]>('/impresion/jobs/reimprimir', {
+        method: 'POST',
+        body: data,
+      }),
+    agentes: () => request<PrintAgentItem[]>('/impresion/agentes'),
+    crearEmparejamientoAgente: (nombre: string) =>
+      request<EmparejamientoAgenteResponse>('/impresion/agentes/emparejamiento', {
+        method: 'POST',
+        body: { nombre },
+      }),
+    revocarAgente: (id: string) =>
+      request<{ id: string; nombre: string; estado: string }>(
+        `/impresion/agentes/${id}/revocar`,
+        {
+          method: 'POST',
+        },
+      ),
   },
 };
