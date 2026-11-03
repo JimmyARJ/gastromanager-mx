@@ -32,24 +32,27 @@ model Tenant {
   maxMesas             Int       @default(10) @map("max_mesas")
   maxPersonal          Int       @default(5) @map("max_personal")
   impresionAutoComanda Boolean   @default(true) @map("impresion_auto_comanda")
+  catalogoVersion      Int       @default(1) @map("catalogo_version")
   timezone             String    @default("America/Mexico_City") @db.VarChar(50)
   activo               Boolean   @default(true)
   trialEndsAt          DateTime? @map("trial_ends_at") @db.Timestamptz()
   createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
 
-  subscriptions   Subscription[]
-  roles           Role[]
-  personal        Personal[]
-  zonas           Zona[]
-  mesas           Mesa[]
-  impresoras      Impresora[]
-  printJobs       PrintJob[]
-  printAgents     PrintAgent[]
-  categorias      Categoria[]
-  modGrupos       ModificadorGrupo[]
-  productos       Producto[]
-  turnos          Turno[]
+  subscriptions     Subscription[]
+  roles             Role[]
+  personal          Personal[]
+  zonas             Zona[]
+  mesas             Mesa[]
+  impresoras        Impresora[]
+  printJobs         PrintJob[]
+  printAgents       PrintAgent[]
+  categorias        Categoria[]
+  modGrupos         ModificadorGrupo[]
+  productos         Producto[]
+  precioHistorial   ProductoPrecioHistorial[]
+  offlineMutaciones OfflineMutacion[]
+  turnos            Turno[]
   ordenes         Orden[]
   pagos           Pago[]
   propinas        Propina[]
@@ -338,13 +341,30 @@ model Producto {
   tenant    Tenant    @relation(fields: [tenantId], references: [id])
   categoria Categoria @relation(fields: [categoriaId], references: [id])
 
-  modificadores ProductoModificador[]
-  detalles      DetalleOrden[]
-  recetas       Receta[]
+  modificadores   ProductoModificador[]
+  detalles        DetalleOrden[]
+  recetas         Receta[]
+  precioHistorial ProductoPrecioHistorial[]
 
   @@index([tenantId])
   @@index([categoriaId, disponible])
   @@map("productos")
+}
+
+model ProductoPrecioHistorial {
+  id              Int       @id @default(autoincrement())
+  tenantId        String    @map("tenant_id") @db.Uuid
+  productoId      Int       @map("producto_id")
+  precio          Decimal   @db.Decimal(10, 2)
+  catalogoVersion Int       @default(1) @map("catalogo_version")
+  vigenteDesde    DateTime  @default(now()) @map("vigente_desde") @db.Timestamptz()
+  vigenteHasta    DateTime? @map("vigente_hasta") @db.Timestamptz()
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  producto Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, productoId])
+  @@map("producto_precio_historial")
 }
 
 model ProductoModificador {
@@ -393,6 +413,9 @@ model Orden {
   id                BigInt    @id @default(autoincrement())
   tenantId          String    @map("tenant_id") @db.Uuid
   folio             String    @db.VarChar(20)
+  clientUuid        String?   @map("client_uuid") @db.Uuid
+  folioProvisional  String?   @map("folio_provisional") @db.VarChar(40)
+  motivoRevision    String?   @map("motivo_revision") @db.Text
   mesaId            Int?      @map("mesa_id")
   meseroId          Int       @map("mesero_id")
   turnoId           Int?      @map("turno_id")
@@ -425,12 +448,15 @@ model Orden {
   @@index([tenantId, estatus, fechaApertura(sort: Desc)])
   @@index([mesaId, estatus])
   @@unique([tenantId, folio])
+  @@unique([tenantId, clientUuid])
   @@map("ordenes")
 }
 
 model DetalleOrden {
   id                BigInt    @id @default(autoincrement())
   ordenId           BigInt    @map("orden_id")
+  clientUuid        String?   @map("client_uuid") @db.Uuid
+  version           Int       @default(1)
   productoId        Int       @map("producto_id")
   cantidad          Int       @default(1)
   precioUnitario    Decimal   @map("precio_unitario") @db.Decimal(10, 2)
@@ -454,9 +480,29 @@ model DetalleOrden {
 
   descuentos Descuento[]
 
+  @@unique([ordenId, clientUuid])
   @@index([ordenId])
   @@index([estado])
   @@map("detalles_orden")
+}
+
+model OfflineMutacion {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  idempotencyKey  String   @map("idempotency_key") @db.VarChar(120)
+  clientOrdenUuid String?  @map("client_orden_uuid") @db.Uuid
+  ordenId         BigInt?  @map("orden_id")
+  tipo            String   @db.VarChar(40)
+  estatus         String   @default("APLICADA") @db.VarChar(30)
+  advertencia     String?  @db.Text
+  respuesta       Json     @default("{}")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, estatus])
+  @@map("offline_mutaciones")
 }
 
 model Pago {

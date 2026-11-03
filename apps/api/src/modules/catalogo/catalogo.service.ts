@@ -50,6 +50,9 @@ export class CatalogoService {
 
   async createProducto(dto: CreateProductoDto) {
     return this.prisma.withTenant(async (tx, tenantId) => {
+      const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
+      const catalogoVersion = tenant?.catalogoVersion ?? 1;
+
       const producto = await tx.producto.create({
         data: {
           tenantId,
@@ -58,6 +61,15 @@ export class CatalogoService {
           precio: dto.precio,
           categoriaId: dto.categoriaId,
           disponible: dto.disponible ?? true,
+        },
+      });
+
+      await tx.productoPrecioHistorial.create({
+        data: {
+          tenantId,
+          productoId: producto.id,
+          precio: producto.precio,
+          catalogoVersion,
         },
       });
 
@@ -130,9 +142,35 @@ export class CatalogoService {
   }
 
   async updateProducto(id: number, dto: Partial<CreateProductoDto>) {
-    return this.prisma.withTenant(async (tx) => {
+    return this.prisma.withTenant(async (tx, tenantId) => {
+      const actual = await tx.producto.findUnique({ where: { id } });
+      if (!actual) throw new NotFoundException('PRODUCTO_NO_ENCONTRADO');
+
       const { modificadorGrupoIds: _ignored, ...data } = dto;
-      return tx.producto.update({ where: { id }, data });
+      const actualizado = await tx.producto.update({ where: { id }, data });
+
+      if (dto.precio !== undefined && !actual.precio.equals(actualizado.precio)) {
+        const tenant = await tx.tenant.update({
+          where: { id: tenantId },
+          data: { catalogoVersion: { increment: 1 } },
+        });
+        const ahora = new Date();
+        await tx.productoPrecioHistorial.updateMany({
+          where: { productoId: id, vigenteHasta: null },
+          data: { vigenteHasta: ahora },
+        });
+        await tx.productoPrecioHistorial.create({
+          data: {
+            tenantId,
+            productoId: id,
+            precio: actualizado.precio,
+            catalogoVersion: tenant.catalogoVersion,
+            vigenteDesde: ahora,
+          },
+        });
+      }
+
+      return actualizado;
     });
   }
 

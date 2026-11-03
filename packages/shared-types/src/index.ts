@@ -39,3 +39,4 @@ export type EstadoPrintJob = 'PENDIENTE' | 'IMPRIMIENDO' | 'OK' | 'ERROR';
 
 export * from './plans';
 export * from './permissions';
+export * from './pricing';

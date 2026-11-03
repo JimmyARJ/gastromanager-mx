@@ -1,6 +1,14 @@
 import { Prisma } from '@prisma/client';
+import {
+  calcularOrdenCompartida,
+  verificarPrecioOfflineReproducible,
+  ExactDecimal,
+} from '@gastromanager/shared-types';
+
 type Decimal = Prisma.Decimal;
 const Decimal = Prisma.Decimal;
+
+export { ExactDecimal, calcularOrdenCompartida, verificarPrecioOfflineReproducible };
 
 export interface PricingModificador {
   id?: number;
@@ -35,66 +43,16 @@ export interface PricingResult {
 }
 
 /**
- * Función pura que calcula los montos totales, descuentos, subtotales e impuestos
- * usando aritmética decimal exacta y garantizando subtotal + impuestos === total.
+ * Función pura que delega al motor compartido (@gastromanager/shared-types)
+ * garantizando que cliente (PWA Offline) y servidor calculen exactamente los mismos
+ * montos con redondeo ROUND_HALF_UP e identidad subtotal + impuestos === total.
  */
 export function calcularOrden(orden: PricingOrden): PricingResult {
-  let brutoAcumulado = new Decimal(0);
-  const tasa = new Decimal(orden.ivaTasa);
-
-  for (const item of orden.items) {
-    let precioUnitario = new Decimal(item.precioOriginal);
-
-    if (item.modificadores) {
-      for (const mod of item.modificadores) {
-        precioUnitario = precioUnitario.plus(new Decimal(mod.precioExtra));
-      }
-    }
-
-    const lineaTotal = precioUnitario.times(item.cantidad);
-    brutoAcumulado = brutoAcumulado.plus(lineaTotal);
-  }
-
-  let descuentoBruto = new Decimal(0);
-  if (orden.descuentos && orden.descuentos.length > 0) {
-    for (const d of orden.descuentos) {
-      const val = new Decimal(d.valor);
-      if (d.tipo === 'porcentaje') {
-        descuentoBruto = descuentoBruto.plus(brutoAcumulado.times(val).dividedBy(100));
-      } else if (d.tipo === 'cortesia') {
-        descuentoBruto = brutoAcumulado;
-      } else {
-        descuentoBruto = descuentoBruto.plus(val);
-      }
-    }
-  }
-
-  const brutoRedondeado = brutoAcumulado.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-  const descuentoTopado = Decimal.min(
-    Decimal.max(new Decimal(0), descuentoBruto.toDecimalPlaces(2, Decimal.ROUND_HALF_UP)),
-    brutoRedondeado,
-  );
-  const neto = Decimal.max(new Decimal(0), brutoRedondeado.minus(descuentoTopado));
-
-  if (orden.ivaIncluido) {
-    const total = neto;
-    const subtotal = total.dividedBy(tasa.plus(1)).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-    const impuestos = total.minus(subtotal);
-    return {
-      subtotal,
-      descuento: descuentoTopado,
-      impuestos,
-      total,
-    };
-  } else {
-    const subtotal = neto;
-    const impuestos = subtotal.times(tasa).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-    const total = subtotal.plus(impuestos);
-    return {
-      subtotal,
-      descuento: descuentoTopado,
-      impuestos,
-      total,
-    };
-  }
+  const shared = calcularOrdenCompartida(orden);
+  return {
+    subtotal: new Decimal(shared.subtotal.toFixed(2)),
+    descuento: new Decimal(shared.descuento.toFixed(2)),
+    impuestos: new Decimal(shared.impuestos.toFixed(2)),
+    total: new Decimal(shared.total.toFixed(2)),
+  };
 }
