@@ -1,0 +1,29 @@
+{
+  "name": "@gastromanager/print-agent",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/apps/print-agent/src/index.js",
+  "types": "./dist/apps/print-agent/src/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "start": "node ./dist/apps/print-agent/src/cli.js",
+    "test": "node ../../apps/api/node_modules/jest/bin/jest.js"
+  },
+  "jest": {
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
+    "rootDir": "src",
+    "testRegex": ".*\\.spec\\.ts$",
+    "moduleNameMapper": {
+      "^@gastromanager/print$": "<rootDir>/../../../packages/print/src/index.ts"
+    },
+    "transform": {
+      "^.+\\.ts$": "<rootDir>/../../../apps/api/node_modules/ts-jest"
+    },
+    "testEnvironment": "node"
+  }
+}

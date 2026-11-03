@@ -9,6 +9,7 @@ import {
   Body,
   Query,
   Req,
+  Headers,
   UseGuards,
   ParseIntPipe,
 } from '@nestjs/common';
@@ -18,10 +19,15 @@ import {
   UpdateImpresoraDto,
   UpdateRuteoEstacionesDto,
   ReimprimirJobDto,
+  CreateAgenteEmparejamientoDto,
+  CanjearCodigoAgenteDto,
+  AckPrintJobDto,
+  HeartbeatAgenteDto,
 } from './dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { AllowWhenSuspended } from '../../common/decorators/allow-when-suspended.decorator';
+import { Public } from '../../common/decorators/public.decorator';
 import { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 
 @UseGuards(AuthGuard)
@@ -119,5 +125,86 @@ export class ImpresionController {
   @Post('jobs/reimprimir')
   reimprimir(@Body() dto: ReimprimirJobDto, @Req() req: AuthenticatedRequest) {
     return this.impresionService.reimprimir(dto, req.user.sub);
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // Administración de agentes de impresión (gerente / admin)
+  // ──────────────────────────────────────────────────────────────────────────
+
+  @RequirePermissions('impresoras:ver')
+  @Get('agentes')
+  listarAgentes() {
+    return this.impresionService.listarAgentes();
+  }
+
+  @RequirePermissions('impresoras:configurar')
+  @Post('agentes/emparejamiento')
+  crearEmparejamientoAgente(
+    @Body() dto: CreateAgenteEmparejamientoDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.impresionService.crearEmparejamientoAgente(dto, req.user.sub);
+  }
+
+  @RequirePermissions('impresoras:configurar')
+  @Post('agentes/:id/revocar')
+  revocarAgente(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.impresionService.revocarAgente(id, req.user.sub);
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // Endpoints del Agente Local (autenticación por credencial hash SHA-256)
+  // ──────────────────────────────────────────────────────────────────────────
+
+  private extractAgentCredential(
+    agentHeader?: string,
+    authHeader?: string,
+  ): string | undefined {
+    if (agentHeader && agentHeader.trim()) {
+      return agentHeader.trim();
+    }
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      return authHeader.slice(7).trim();
+    }
+    return undefined;
+  }
+
+  @Public()
+  @Post('agente/canjear')
+  canjearCodigoAgente(@Body() dto: CanjearCodigoAgenteDto) {
+    return this.impresionService.canjearCodigoAgente(dto);
+  }
+
+  @Public()
+  @Get('agente/trabajo-pendiente')
+  obtenerTrabajoPendiente(
+    @Headers('x-print-agent-token') agentToken?: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const cred = this.extractAgentCredential(agentToken, authorization);
+    return this.impresionService.obtenerTrabajoPendienteAgente(cred);
+  }
+
+  @Public()
+  @Post('agente/jobs/:jobId/ack')
+  confirmarTrabajoAgente(
+    @Param('jobId') jobId: string,
+    @Body() dto: AckPrintJobDto,
+    @Headers('x-print-agent-token') agentToken?: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const cred = this.extractAgentCredential(agentToken, authorization);
+    return this.impresionService.confirmarTrabajoAgente(cred, jobId, dto);
+  }
+
+  @Public()
+  @Post('agente/heartbeat')
+  registrarHeartbeatAgente(
+    @Body() dto: HeartbeatAgenteDto,
+    @Headers('x-print-agent-token') agentToken?: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    const cred = this.extractAgentCredential(agentToken, authorization);
+    return this.impresionService.registrarHeartbeatAgente(cred, dto);
   }
 }

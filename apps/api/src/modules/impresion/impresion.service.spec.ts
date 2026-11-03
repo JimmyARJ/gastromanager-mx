@@ -320,5 +320,14 @@ describe('ImpresionService & Matriz de Permisos (Paso 2)', () => {
     expect(Reflect.getMetadata(REQUIRE_PERMISSIONS_KEY, proto.reimprimir)).toEqual([
       'imprimir:reimprimir',
     ]);
+    expect(Reflect.getMetadata(REQUIRE_PERMISSIONS_KEY, proto.listarAgentes)).toEqual([
+      'impresoras:ver',
+    ]);
+    expect(Reflect.getMetadata(REQUIRE_PERMISSIONS_KEY, proto.crearEmparejamientoAgente)).toEqual([
+      'impresoras:configurar',
+    ]);
+    expect(Reflect.getMetadata(REQUIRE_PERMISSIONS_KEY, proto.revocarAgente)).toEqual([
+      'impresoras:configurar',
+    ]);
   });
 });

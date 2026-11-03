@@ -161,3 +161,97 @@ export class ReimprimirJobDto {
   @MaxLength(255)
   motivo?: string;
 }
+
+export class CreateAgenteEmparejamientoDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
+  nombre!: string;
+}
+
+export class CanjearCodigoAgenteDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(32)
+  codigo!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  hostname?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  version?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(45)
+  ipLocal?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  puertoLan?: number;
+}
+
+export class AckPrintJobDto {
+  @IsString()
+  @IsIn(['OK', 'ERROR'])
+  estado!: 'OK' | 'ERROR';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  error?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  intentos?: number;
+}
+
+export class ImpresoraEstadoItemDto {
+  @Type(() => Number)
+  @IsInt()
+  impresoraId!: number;
+
+  @IsString()
+  @IsIn(['ONLINE', 'OFFLINE', 'ERROR'])
+  estadoConexion!: 'ONLINE' | 'OFFLINE' | 'ERROR';
+}
+
+export class HeartbeatAgenteDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  hostname?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  version?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(45)
+  ipLocal?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  puertoLan?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ImpresoraEstadoItemDto)
+  impresoras?: ImpresoraEstadoItemDto[];
+}
+

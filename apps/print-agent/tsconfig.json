@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "outDir": "./dist",
+    "rootDir": "../..",
+    "baseUrl": ".",
+    "paths": {
+      "@gastromanager/print": ["../../packages/print/src/index.ts"]
+    },
+    "typeRoots": [
+      "../../node_modules/@types",
+      "../../apps/api/node_modules/@types"
+    ],
+    "declaration": true,
+    "isolatedModules": false,
+    "types": ["node", "jest"]
+  },
+  "include": ["src", "../../packages/print/src"]
+}

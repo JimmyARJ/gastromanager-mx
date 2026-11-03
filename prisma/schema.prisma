@@ -45,6 +45,7 @@ model Tenant {
   mesas           Mesa[]
   impresoras      Impresora[]
   printJobs       PrintJob[]
+  printAgents     PrintAgent[]
   categorias      Categoria[]
   modGrupos       ModificadorGrupo[]
   productos       Producto[]
@@ -242,6 +243,25 @@ model PrintJob {
   @@index([tenantId, estado, createdAt])
   @@index([impresoraId, estado])
   @@map("print_jobs")
+}
+
+model PrintAgent {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  nombre           String    @db.VarChar(80)
+  pairingCodeHash  String?   @unique @map("pairing_code_hash") @db.VarChar(128)
+  pairingExpiresAt DateTime? @map("pairing_expires_at") @db.Timestamptz()
+  credentialHash   String?   @unique @map("credential_hash") @db.VarChar(128)
+  estado           String    @default("PENDIENTE_EMPAREJAR") @db.VarChar(30)
+  ultimoSeen       DateTime? @map("ultimo_seen") @db.Timestamptz()
+  version          String?   @db.VarChar(30)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@map("print_agents")
 }
 
 // ═══════════════════════════════════════════════════════

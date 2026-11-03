@@ -3,9 +3,10 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma, PrintJob } from '@prisma/client';
-import { randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -14,6 +15,10 @@ import {
   UpdateImpresoraDto,
   UpdateRuteoEstacionesDto,
   ReimprimirJobDto,
+  CreateAgenteEmparejamientoDto,
+  CanjearCodigoAgenteDto,
+  AckPrintJobDto,
+  HeartbeatAgenteDto,
 } from './dto';
 import {
   ruteoPorEstacion,
@@ -790,5 +795,385 @@ export class ImpresionService {
         take: 100,
       });
     });
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // AGENTES DE IMPRESIÓN (Emparejamiento de un solo uso y autenticación hash)
+  // ──────────────────────────────────────────────────────────────────────────
+
+  private hashSha256(value: string): string {
+    return createHash('sha256').update(value, 'utf8').digest('hex');
+  }
+
+  private generatePairingCode(): string {
+    const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const bytes = randomBytes(6);
+    let suffix = '';
+    for (let i = 0; i < 6; i++) {
+      suffix += alphabet[bytes[i] % alphabet.length];
+    }
+    return `GM-${suffix}`;
+  }
+
+  async crearEmparejamientoAgente(dto: CreateAgenteEmparejamientoDto, actorId?: number) {
+    const codigo = this.generatePairingCode();
+    const pairingCodeHash = this.hashSha256(codigo);
+    const pairingExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    const outcome = await this.prisma.withTenant(async (tx, tenantId) => {
+      const agente = await tx.printAgent.create({
+        data: {
+          tenantId,
+          nombre: dto.nombre.trim(),
+          estado: 'PENDIENTE_EMPAREJAR',
+          pairingCodeHash,
+          pairingExpiresAt,
+        },
+      });
+      return { agente, tenantId };
+    });
+
+    await this.audit.record(
+      actorId ?? null,
+      'CREAR_EMPAREJAMIENTO_AGENTE',
+      'print_agents',
+      outcome.agente.id,
+      null,
+      {
+        nombre: outcome.agente.nombre,
+        expiraEn: pairingExpiresAt.toISOString(),
+      },
+      outcome.tenantId,
+    );
+
+    return {
+      id: outcome.agente.id,
+      nombre: outcome.agente.nombre,
+      estado: outcome.agente.estado,
+      codigo,
+      expiraEn: pairingExpiresAt.toISOString(),
+    };
+  }
+
+  async listarAgentes() {
+    return this.prisma.withTenant(async (tx) => {
+      return tx.printAgent.findMany({
+        select: {
+          id: true,
+          nombre: true,
+          estado: true,
+          version: true,
+          ultimoSeen: true,
+          pairingExpiresAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+  }
+
+  async revocarAgente(agentId: string, actorId?: number) {
+    const outcome = await this.prisma.withTenant(async (tx, tenantId) => {
+      const actual = await tx.printAgent.findUnique({ where: { id: agentId } });
+      if (!actual) {
+        throw new NotFoundException('AGENTE_NO_ENCONTRADO');
+      }
+
+      const actualizado = await tx.printAgent.update({
+        where: { id: agentId },
+        data: {
+          estado: 'REVOCADO',
+          credentialHash: null,
+          pairingCodeHash: null,
+          pairingExpiresAt: null,
+        },
+        select: {
+          id: true,
+          nombre: true,
+          estado: true,
+          updatedAt: true,
+        },
+      });
+
+      return { actualizado, tenantId };
+    });
+
+    await this.audit.record(
+      actorId ?? null,
+      'REVOCAR_AGENTE',
+      'print_agents',
+      agentId,
+      null,
+      { nombre: outcome.actualizado.nombre },
+      outcome.tenantId,
+    );
+
+    this.realtime.emit(outcome.tenantId, 'print.agente_actualizado', {
+      agentId: outcome.actualizado.id,
+      estado: outcome.actualizado.estado,
+    });
+
+    return outcome.actualizado;
+  }
+
+  async canjearCodigoAgente(dto: CanjearCodigoAgenteDto) {
+    const normalizedCode = dto.codigo.trim().toUpperCase();
+    const codeHash = this.hashSha256(normalizedCode);
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        tenant_id: string;
+        nombre: string;
+        estado: string;
+        pairing_expires_at: Date | null;
+      }>
+    >`SELECT id, tenant_id, nombre, estado, pairing_expires_at FROM app_find_agent_by_pairing_code(${codeHash})`;
+
+    if (rows.length === 0) {
+      throw new UnauthorizedException('CODIGO_EMPAREJAMIENTO_INVALIDO');
+    }
+
+    const row = rows[0];
+    if (
+      row.estado !== 'PENDIENTE_EMPAREJAR' ||
+      !row.pairing_expires_at ||
+      new Date(row.pairing_expires_at).getTime() <= Date.now()
+    ) {
+      throw new UnauthorizedException('CODIGO_EMPAREJAMIENTO_EXPIRADO_O_USADO');
+    }
+
+    const credencial = `gmpa_${randomBytes(32).toString('hex')}`;
+    const credentialHash = this.hashSha256(credencial);
+    const now = new Date();
+
+    const { agente, impresoras } = await this.prisma.runAsTenant(
+      row.tenant_id,
+      async (tx, tenantId) => {
+        const updatedAgent = await tx.printAgent.update({
+          where: { id: row.id },
+          data: {
+            estado: 'ACTIVO',
+            pairingCodeHash: null,
+            pairingExpiresAt: null,
+            credentialHash,
+            version: dto.version ?? null,
+            ultimoSeen: now,
+          },
+          select: {
+            id: true,
+            tenantId: true,
+            nombre: true,
+            estado: true,
+          },
+        });
+
+        const activePrinters = await tx.impresora.findMany({
+          where: { tenantId, activa: true },
+          orderBy: { id: 'asc' },
+        });
+
+        return { agente: updatedAgent, impresoras: activePrinters };
+      },
+    );
+
+    await this.audit.record(
+      null,
+      'EMPAREJAR_AGENTE',
+      'print_agents',
+      agente.id,
+      null,
+      {
+        nombre: agente.nombre,
+        hostname: dto.hostname ?? null,
+        ipLocal: dto.ipLocal ?? null,
+      },
+      row.tenant_id,
+    );
+
+    this.realtime.emit(row.tenant_id, 'print.agente_actualizado', {
+      agentId: agente.id,
+      nombre: agente.nombre,
+      estado: agente.estado,
+      ultimoSeen: now.toISOString(),
+    });
+
+    return {
+      agentId: agente.id,
+      tenantId: agente.tenantId,
+      nombre: agente.nombre,
+      credencial,
+      impresoras,
+    };
+  }
+
+  private async authenticatePrintAgent(rawCredential: string | undefined): Promise<{
+    id: string;
+    tenantId: string;
+    nombre: string;
+  }> {
+    const token = rawCredential?.trim();
+    if (!token) {
+      throw new UnauthorizedException('CREDENCIAL_AGENTE_NO_PROVISTA');
+    }
+
+    const credHash = this.hashSha256(token);
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; tenant_id: string; nombre: string; estado: string }>
+    >`SELECT id, tenant_id, nombre, estado FROM app_authenticate_print_agent(${credHash})`;
+
+    if (rows.length === 0 || rows[0].estado !== 'ACTIVO') {
+      throw new UnauthorizedException('CREDENCIAL_AGENTE_INVALIDA_O_REVOCADA');
+    }
+
+    return {
+      id: rows[0].id,
+      tenantId: rows[0].tenant_id,
+      nombre: rows[0].nombre,
+    };
+  }
+
+  async obtenerTrabajoPendienteAgente(rawCredential: string | undefined) {
+    const agent = await this.authenticatePrintAgent(rawCredential);
+    const now = new Date();
+
+    return this.prisma.runAsTenant(agent.tenantId, async (tx, tenantId) => {
+      await tx.printAgent.update({
+        where: { id: agent.id },
+        data: { ultimoSeen: now },
+      });
+
+      const jobs = await tx.printJob.findMany({
+        where: {
+          tenantId,
+          estado: { in: ['PENDIENTE', 'IMPRIMIENDO'] },
+          intentos: { lt: 5 },
+        },
+        include: {
+          impresora: true,
+        },
+        orderBy: { createdAt: 'asc' },
+        take: 25,
+      });
+
+      const pendingIds = jobs.filter((j) => j.estado === 'PENDIENTE').map((j) => j.id);
+      if (pendingIds.length > 0) {
+        await tx.printJob.updateMany({
+          where: { id: { in: pendingIds }, tenantId },
+          data: { estado: 'IMPRIMIENDO' },
+        });
+      }
+
+      const impresoras = await tx.impresora.findMany({
+        where: { tenantId, activa: true },
+        orderBy: { id: 'asc' },
+      });
+
+      return {
+        agentId: agent.id,
+        tenantId,
+        jobs: jobs.map((j) => ({
+          ...j,
+          ordenId: j.ordenId ? j.ordenId.toString() : null,
+          estado: pendingIds.includes(j.id) ? 'IMPRIMIENDO' : j.estado,
+        })),
+        impresoras,
+      };
+    });
+  }
+
+  async confirmarTrabajoAgente(
+    rawCredential: string | undefined,
+    jobId: string,
+    dto: AckPrintJobDto,
+  ) {
+    const agent = await this.authenticatePrintAgent(rawCredential);
+
+    const updated = await this.prisma.runAsTenant(agent.tenantId, async (tx, tenantId) => {
+      const actual = await tx.printJob.findFirst({
+        where: { id: jobId, tenantId },
+      });
+      if (!actual) {
+        throw new NotFoundException('PRINT_JOB_NO_ENCONTRADO');
+      }
+
+      const nuevoIntentos = dto.intentos ?? actual.intentos + 1;
+      return tx.printJob.update({
+        where: { id: actual.id },
+        data: {
+          estado: dto.estado,
+          error: dto.estado === 'OK' ? null : (dto.error ?? 'Error al imprimir en agente local'),
+          intentos: nuevoIntentos,
+        },
+      });
+    });
+
+    this.realtime.emit(agent.tenantId, 'print.job_actualizado', {
+      jobId: updated.id,
+      impresoraId: updated.impresoraId,
+      tipo: updated.tipo,
+      estado: updated.estado,
+      error: updated.error,
+      intentos: updated.intentos,
+    });
+
+    return {
+      ...updated,
+      ordenId: updated.ordenId ? updated.ordenId.toString() : null,
+    };
+  }
+
+  async registrarHeartbeatAgente(rawCredential: string | undefined, dto: HeartbeatAgenteDto) {
+    const agent = await this.authenticatePrintAgent(rawCredential);
+    const now = new Date();
+
+    const impresorasActualizadas = await this.prisma.runAsTenant(
+      agent.tenantId,
+      async (tx, tenantId) => {
+        await tx.printAgent.update({
+          where: { id: agent.id },
+          data: {
+            ultimoSeen: now,
+            ...(dto.version !== undefined ? { version: dto.version } : {}),
+          },
+        });
+
+        if (dto.impresoras && dto.impresoras.length > 0) {
+          for (const item of dto.impresoras) {
+            await tx.impresora.updateMany({
+              where: { id: item.impresoraId, tenantId },
+              data: {
+                estadoConexion: item.estadoConexion,
+                ultimoHeartbeat: now,
+              },
+            });
+          }
+        }
+
+        return tx.impresora.findMany({
+          where: { tenantId },
+          orderBy: [{ esPredeterminada: 'desc' }, { id: 'asc' }],
+        });
+      },
+    );
+
+    this.realtime.emit(agent.tenantId, 'print.impresoras_estado', {
+      agentId: agent.id,
+      timestamp: now.toISOString(),
+      impresoras: impresorasActualizadas.map((imp) => ({
+        id: imp.id,
+        nombre: imp.nombre,
+        estadoConexion: imp.estadoConexion,
+        ultimoHeartbeat: imp.ultimoHeartbeat ? imp.ultimoHeartbeat.toISOString() : null,
+      })),
+    });
+
+    return {
+      ok: true,
+      agentId: agent.id,
+      tenantId: agent.tenantId,
+      timestamp: now.toISOString(),
+    };
   }
 }

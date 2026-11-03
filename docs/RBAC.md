@@ -28,3 +28,11 @@ El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se 
 | `POST /impresion/jobs/ticket/:ordenId` | `ordenes:ver` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `POST /impresion/jobs/corte/:turnoId` | `turnos:cerrar` | ✅ | ✅ | ✅ | ❌ | ❌ |
 | `POST /impresion/jobs/reimprimir` | `imprimir:reimprimir` (Auditado) | ✅ | ✅ | ✅ | ❌ | ❌ |
+| `GET /impresion/agentes` | `impresoras:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `POST /impresion/agentes/emparejamiento` | `impresoras:configurar` (Auditado) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| `POST /impresion/agentes/:id/revocar` | `impresoras:configurar` (Auditado) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| `POST /impresion/agente/canjear` | `@Public()` + Código OTP SHA-256 | Dispositivo | Dispositivo | - | - | - |
+| `GET /impresion/agente/trabajo-pendiente` | `@Public()` + Token Agente SHA-256 | Dispositivo | Dispositivo | - | - | - |
+| `POST /impresion/agente/jobs/:jobId/ack` | `@Public()` + Token Agente SHA-256 | Dispositivo | Dispositivo | - | - | - |
+| `POST /impresion/agente/heartbeat` | `@Public()` + Token Agente SHA-256 | Dispositivo | Dispositivo | - | - | - |
+
