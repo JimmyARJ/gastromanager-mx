@@ -502,6 +502,7 @@ export class ImpresionService {
           cantidad: d.cantidad,
           nombre: d.producto.nombre,
           precioUnitario: d.precioUnitario.toFixed(2),
+          importe: d.precioUnitario.mul(d.cantidad).toFixed(2),
           modificadores: this.parseModificadores(d.modificadores).map((m) => ({
             nombre: m.nombre,
             precioExtra: m.precioExtra ?? '0.00',
@@ -835,7 +836,7 @@ export class ImpresionService {
 
     await this.audit.record(
       actorId ?? null,
-      'CREAR_EMPAREJAMIENTO_AGENTE',
+      'EMPAREJAR_AGENTE',
       'print_agents',
       outcome.agente.id,
       null,

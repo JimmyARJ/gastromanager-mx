@@ -413,6 +413,7 @@ export interface ReporteInventarioCostosResponse {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
+  headers?: Record<string, string>;
 }
 
 export interface ImpresoraItem {
@@ -484,6 +485,88 @@ export interface EmparejamientoAgenteResponse {
   expiraEn: string;
 }
 
+export interface SyncOfflineMutationInput {
+  idempotencyKey: string;
+  clientOrderUuid: string;
+  folioProvisional?: string;
+  type:
+    | 'CREATE_ORDEN'
+    | 'ADD_ITEMS'
+    | 'UPDATE_ITEM'
+    | 'ENVIAR_COCINA'
+    | 'REGISTRAR_PAGO'
+    | 'CERRAR_ORDEN';
+  catalogoVersion?: number;
+  fechaOrdenOffline?: string;
+  mesaId?: number;
+  numComensales?: number;
+  detalles?: Array<{
+    clientLineUuid: string;
+    productoId: number;
+    cantidad: number;
+    precioUnitarioCobrado?: string;
+    notas?: string;
+    modificadorOpcionIds?: number[];
+    expectedVersion?: number;
+  }>;
+  pago?: {
+    monto: number;
+    metodoPago: string;
+    propinaMonto?: number;
+    referencia?: string;
+  };
+}
+
+export interface SyncOfflineMutationResponse {
+  ok: boolean;
+  idempotencyKey: string;
+  clientOrderUuid: string;
+  folioProvisional: string | null;
+  serverOrderId: string | null;
+  serverFolio: string | null;
+  estatusOrden: string | null;
+  estatusMutacion: 'APLICADA' | 'REQUIERE_REVISION' | 'CONFLICTO';
+  advertencia: string | null;
+  motivoRevision: string | null;
+  total: string;
+}
+
+export interface OrdenRevisionItem {
+  id: string;
+  folio: string;
+  folioProvisional: string | null;
+  clientUuid: string | null;
+  estatus: string;
+  motivoRevision: string | null;
+  subtotal: string;
+  impuestos: string;
+  total: string;
+  totalPagado: string;
+  mesa: string;
+  mesero: string;
+  createdAt: string;
+  detalles: Array<{
+    id: string;
+    nombre: string;
+    cantidad: number;
+    precioUnitario: string;
+  }>;
+}
+
+export interface PendientesRevisionResponse {
+  ordenes: OrdenRevisionItem[];
+  mutacionesConflicto: Array<{
+    id: string;
+    idempotencyKey: string;
+    clientOrdenUuid: string | null;
+    ordenId: string | null;
+    tipo: string;
+    estatus: string;
+    advertencia: string | null;
+    createdAt: string;
+  }>;
+}
+
 export interface ApiErrorPayload {
   mensaje?: string;
   message?: string;
@@ -513,7 +596,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(endpoint: string, opts: RequestOptions = {}, retries = 1): Promise<T> {
-  const { method = 'GET', body } = opts;
+  const { method = 'GET', body, headers: customHeaders } = opts;
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -521,6 +604,10 @@ async function request<T>(endpoint: string, opts: RequestOptions = {}, retries =
 
   if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
     headers['Idempotency-Key'] = crypto.randomUUID();
+  }
+
+  if (customHeaders) {
+    Object.assign(headers, customHeaders);
   }
 
   const doFetch = async () =>
@@ -651,6 +738,25 @@ export const api = {
       request<OrdenResponse>(`/operaciones/ordenes/${ordenId}/cerrar`, { method: 'POST' }),
     registrarPago: (data: CreatePagoInput) =>
       request<PagoItem>('/operaciones/pagos', { method: 'POST', body: data }),
+    syncOffline: (data: SyncOfflineMutationInput) =>
+      request<SyncOfflineMutationResponse>('/operaciones/offline/sync', {
+        method: 'POST',
+        body: data,
+        headers: { 'Idempotency-Key': data.idempotencyKey },
+      }),
+    pendientesRevision: () =>
+      request<PendientesRevisionResponse>('/operaciones/offline/pendientes-revision'),
+    resolverRevision: (
+      ordenId: string,
+      data: {
+        accion: 'APROBAR_COBRO_OFFLINE' | 'AJUSTAR_CATALOGO';
+        notasGerente: string;
+      },
+    ) =>
+      request<OrdenResponse>(`/operaciones/offline/ordenes/${ordenId}/resolver`, {
+        method: 'POST',
+        body: data,
+      }),
   },
   cocina: {
     tickets: () => request<OrdenResponse[]>('/cocina/tickets'),

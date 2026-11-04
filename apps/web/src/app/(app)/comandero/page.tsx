@@ -29,6 +29,22 @@ import { toast } from 'sonner';
 import { cn, formatMXN } from '@/lib/utils';
 import { CobroModal, CobroSubmitPayload } from '@/components/comandero/cobro-modal';
 import { TicketImpreso, TicketOrdenData } from '@/components/impresion/ticket';
+import { ExactDecimal } from '@gastromanager/shared-types';
+import {
+  enqueueOutboxMutation,
+  formatDecimalMultiply,
+  formatDecimalSum,
+  generateClientUuid,
+  generateProvisionalFolio,
+  getOfflineCatalog,
+  getOfflineOrder,
+  listOfflineOrders,
+  OfflineOrderLine,
+  OfflineOrderRecord,
+  recalculateOfflineOrderTotals,
+  saveOfflineCatalog,
+  saveOfflineOrder,
+} from '@/lib/offline-db';
 
 interface OrdenItem {
   lineId: string;
@@ -81,37 +97,139 @@ export default function ComanderoPage() {
   });
   const [guardandoMapa, setGuardandoMapa] = useState(false);
 
+  const mapOfflineOrderToResponse = useCallback(
+    (rec: OfflineOrderRecord): OrdenResponse => ({
+      id: rec.serverOrderId || rec.clientOrderUuid,
+      folio: rec.serverFolio || rec.folioProvisional,
+      mesaId: rec.mesaId,
+      subtotal: rec.subtotal,
+      descuento: rec.descuento,
+      impuestos: rec.impuestos,
+      total: rec.total,
+      estado: rec.estatus,
+      numComensales: rec.numComensales,
+      createdAt: rec.createdAt,
+      mesa: rec.mesaId
+        ? {
+            id: rec.mesaId,
+            numeroMesa: rec.mesaNumero || `M-${rec.mesaId}`,
+            estado: 'ocupada',
+          }
+        : null,
+      mesero: user
+        ? { id: String(user.sub || user.id || '0'), nombreCompleto: user.nombreCompleto }
+        : null,
+      detalles: rec.detalles.map((d) => ({
+        id: d.clientLineUuid,
+        productoId: d.productoId,
+        cantidad: d.cantidad,
+        precioUnitario: d.precioUnitario,
+        notas: d.notas ?? null,
+        estado: 'PENDIENTE',
+        enviadoACocina: d.enviadoACocina,
+        ronda: d.ronda,
+        producto: {
+          id: d.productoId,
+          nombre: d.nombre,
+          precio: d.precioUnitario,
+        },
+      })),
+      pagos: rec.pagos.map((p) => ({
+        id: p.idempotencyKey,
+        monto: p.monto,
+        propina: p.propina,
+        metodoPago: p.metodoPago,
+        createdAt: p.createdAt,
+      })),
+    }),
+    [user],
+  );
+
   const cargarMapa = useCallback(async () => {
+    const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+    const cachedCatalog = await getOfflineCatalog();
+    const localOrders = await listOfflineOrders();
+    const openLocalOrders = localOrders
+      .filter((o) => o.estatus === 'abierta' && !o.serverOrderId)
+      .map(mapOfflineOrderToResponse);
+
+    if (isOfflineNow && cachedCatalog) {
+      const occupiedMesaIds = new Set(
+        openLocalOrders.map((o) => o.mesaId).filter((id): id is number => id !== null),
+      );
+      const mesasMerged = cachedCatalog.mesas.map((m) =>
+        occupiedMesaIds.has(m.id) ? { ...m, estado: 'ocupada' } : m,
+      );
+      setMesas(mesasMerged);
+      setZonasCatalogo(cachedCatalog.zonas);
+      setOrdenesActivasLista(openLocalOrders);
+      return;
+    }
+
     const [m, z, ordActivas] = await Promise.all([
-      api.operaciones.mesas().catch(() => []),
-      api.configuracion.zonas().catch(() => []),
+      api.operaciones.mesas().catch(() => cachedCatalog?.mesas ?? []),
+      api.configuracion.zonas().catch(() => cachedCatalog?.zonas ?? []),
       api.operaciones.ordenesActivas().catch(() => []),
     ]);
-    setMesas(m);
+
+    const occupiedOfflineIds = new Set(
+      openLocalOrders.map((o) => o.mesaId).filter((id): id is number => id !== null),
+    );
+    const mesasConOffline = m.map((mesa) =>
+      occupiedOfflineIds.has(mesa.id) ? { ...mesa, estado: 'ocupada' } : mesa,
+    );
+
+    setMesas(mesasConOffline);
     setZonasCatalogo(z);
-    setOrdenesActivasLista(ordActivas);
+    setOrdenesActivasLista([...openLocalOrders, ...ordActivas]);
     if (z.length > 0) {
       setNuevaMesaData((prev) => ({
         ...prev,
         zonaId: prev.zonaId || z[0].id,
       }));
     }
-  }, []);
+  }, [mapOfflineOrderToResponse]);
 
   useEffect(() => {
     if (!user) return;
     const timer = setTimeout(() => {
-      void Promise.all([
-        cargarMapa(),
-        api.catalogo.categorias().catch(() => []),
-        api.catalogo.productos().catch(() => []),
-      ])
-        .then(([, c, p]) => {
+      void (async () => {
+        try {
+          const cached = await getOfflineCatalog();
+          const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+          if (isOfflineNow && cached) {
+            setCategorias(cached.categorias);
+            setProductos(cached.productos);
+            if (cached.categorias.length > 0) setSelectedCat(cached.categorias[0].id);
+            await cargarMapa();
+            return;
+          }
+
+          const [, c, p, m, z] = await Promise.all([
+            cargarMapa(),
+            api.catalogo.categorias().catch(() => cached?.categorias ?? []),
+            api.catalogo.productos().catch(() => cached?.productos ?? []),
+            api.operaciones.mesas().catch(() => cached?.mesas ?? []),
+            api.configuracion.zonas().catch(() => cached?.zonas ?? []),
+          ]);
           setCategorias(c);
           setProductos(p);
           if (c.length > 0) setSelectedCat(c[0].id);
-        })
-        .finally(() => setLoading(false));
+
+          if (c.length > 0 || p.length > 0) {
+            await saveOfflineCatalog({
+              categorias: c,
+              productos: p,
+              mesas: m,
+              zonas: z,
+              catalogoVersion: cached?.catalogoVersion ?? 1,
+              ivaTasa: '0.16',
+            });
+          }
+        } finally {
+          setLoading(false);
+        }
+      })();
     }, 0);
     return () => clearTimeout(timer);
   }, [user, cargarMapa]);
@@ -217,9 +335,17 @@ export default function ComanderoPage() {
 
     if (mesa.estado === 'ocupada') {
       try {
-        const ordenes = await api.operaciones.ordenesMesa(mesa.id);
-        const abierta = ordenes.find((o) => o.estado === 'abierta' || !o.estado);
-        setOrdenActiva(abierta ?? ordenes[0] ?? null);
+        const localOrders = await listOfflineOrders();
+        const localAbierta = localOrders.find(
+          (o) => o.mesaId === mesa.id && o.estatus === 'abierta' && !o.serverOrderId,
+        );
+        if (localAbierta) {
+          setOrdenActiva(mapOfflineOrderToResponse(localAbierta));
+        } else {
+          const ordenes = await api.operaciones.ordenesMesa(mesa.id);
+          const abierta = ordenes.find((o) => o.estado === 'abierta' || !o.estado);
+          setOrdenActiva(abierta ?? ordenes[0] ?? null);
+        }
       } catch {
         setOrdenActiva(null);
       }
@@ -319,16 +445,117 @@ export default function ComanderoPage() {
     setItems((prev) => prev.filter((i) => i.lineId !== lineId));
   };
 
-  const importePreliminar = items.reduce(
-    (s, i) => s + Number(i.precioUnitario) * i.cantidad,
-    0,
+  const importePreliminar = formatDecimalSum(
+    items.map((i) => formatDecimalMultiply(i.precioUnitario, i.cantidad)),
   );
   const totalItems = items.reduce((s, i) => s + i.cantidad, 0);
+
+  const guardarYEncolarOrdenOffline = async (): Promise<OrdenResponse> => {
+    const cachedCatalog = await getOfflineCatalog();
+    const catalogoVersion = cachedCatalog?.catalogoVersion ?? 1;
+    const isExistingOffline =
+      ordenActiva &&
+      (ordenActiva.folio.startsWith('PROV-') || ordenActiva.id.includes('-'));
+
+    const existingRecord = isExistingOffline
+      ? await getOfflineOrder(ordenActiva.id)
+      : null;
+
+    const clientOrderUuid = existingRecord?.clientOrderUuid ?? generateClientUuid();
+    const folioProvisional =
+      existingRecord?.folioProvisional ?? generateProvisionalFolio(clientOrderUuid);
+    const prevRonda =
+      existingRecord && existingRecord.detalles.length > 0
+        ? Math.max(...existingRecord.detalles.map((d) => d.ronda))
+        : 0;
+    const nuevaRonda = prevRonda + 1;
+
+    const nuevasLineas: OfflineOrderLine[] = items.map((i) => ({
+      clientLineUuid: generateClientUuid(),
+      productoId: i.productoId,
+      nombre: i.nombre,
+      cantidad: i.cantidad,
+      precioUnitario: i.precioUnitario,
+      notas: i.notas.trim() || null,
+      ronda: nuevaRonda,
+      enviadoACocina: true,
+      version: 1,
+    }));
+
+    const todosDetalles = [...(existingRecord?.detalles ?? []), ...nuevasLineas];
+    const totals = recalculateOfflineOrderTotals(todosDetalles);
+
+    const updatedRecord: OfflineOrderRecord = {
+      clientOrderUuid,
+      folioProvisional,
+      serverOrderId: existingRecord?.serverOrderId ?? null,
+      serverFolio: existingRecord?.serverFolio ?? null,
+      mesaId: selectedMesa?.id ?? null,
+      mesaNumero: selectedMesa?.numeroMesa,
+      numComensales: 1,
+      estatus: 'abierta',
+      subtotal: totals.subtotal,
+      descuento: totals.descuento,
+      impuestos: totals.impuestos,
+      total: totals.total,
+      catalogoVersion,
+      createdAt: existingRecord?.createdAt ?? new Date().toISOString(),
+      detalles: todosDetalles,
+      pagos: existingRecord?.pagos ?? [],
+    };
+
+    await saveOfflineOrder(updatedRecord);
+
+    await enqueueOutboxMutation({
+      clientOrderUuid,
+      folioProvisional,
+      type: existingRecord ? 'ADD_ITEMS' : 'CREATE_ORDEN',
+      payload: {
+        mesaId: selectedMesa?.id,
+        numComensales: 1,
+        catalogoVersion,
+        fechaOrdenOffline: updatedRecord.createdAt,
+        detalles: nuevasLineas.map((l) => ({
+          clientLineUuid: l.clientLineUuid,
+          productoId: l.productoId,
+          cantidad: l.cantidad,
+          precioUnitarioCobrado: l.precioUnitario,
+          notas: l.notas ?? undefined,
+          expectedVersion: l.version,
+        })),
+      },
+    });
+
+    await enqueueOutboxMutation({
+      clientOrderUuid,
+      folioProvisional,
+      type: 'ENVIAR_COCINA',
+      payload: {},
+    });
+
+    return mapOfflineOrderToResponse(updatedRecord);
+  };
 
   const enviarOrden = async () => {
     if (!selectedMesa || items.length === 0) return;
     setEnviando(true);
     try {
+      const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+      const isAlreadyOfflineOrder =
+        ordenActiva &&
+        (ordenActiva.folio.startsWith('PROV-') || ordenActiva.id.includes('-'));
+
+      if (isOfflineNow || isAlreadyOfflineOrder) {
+        const offlineResp = await guardarYEncolarOrdenOffline();
+        setOrdenActiva(offlineResp);
+        setItems([]);
+        await cargarMapa();
+        toast.success(
+          `Comanda guardada en Modo Offline (${offlineResp.folio}) · Se sincronizará al reconectar`,
+        );
+        return;
+      }
+
       const payloadDetalles = items.map((i) => ({
         productoId: i.productoId,
         cantidad: i.cantidad,
@@ -353,9 +580,20 @@ export default function ComanderoPage() {
       setItems([]);
       await cargarMapa();
       toast.success(`Comanda enviada a Cocina · Mesa ${selectedMesa.numeroMesa}`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error al enviar orden';
-      toast.error(msg);
+    } catch {
+      // Fallback automático a cola Offline si cayó la conexión durante el envío
+      try {
+        const offlineResp = await guardarYEncolarOrdenOffline();
+        setOrdenActiva(offlineResp);
+        setItems([]);
+        await cargarMapa();
+        toast.warning(
+          `Red no disponible: Orden guardada en Modo Offline (${offlineResp.folio}).`,
+        );
+      } catch (err2: unknown) {
+        const msg = err2 instanceof Error ? err2.message : 'Error al enviar orden';
+        toast.error(msg);
+      }
     } finally {
       setEnviando(false);
     }
@@ -379,6 +617,70 @@ export default function ComanderoPage() {
 
   const handleCobrar = async (payload: CobroSubmitPayload) => {
     if (!ordenActiva) return;
+    const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+    const isOfflineOrder =
+      ordenActiva.folio.startsWith('PROV-') || ordenActiva.id.includes('-');
+
+    if (isOfflineNow || isOfflineOrder) {
+      if (payload.metodoPago !== 'efectivo') {
+        toast.error('En Modo Offline únicamente se permite cobrar en efectivo.');
+        throw new Error('METODO_PAGO_NO_PERMITIDO_OFFLINE');
+      }
+
+      const localRec = await getOfflineOrder(ordenActiva.id);
+      const clientOrderUuid = localRec?.clientOrderUuid ?? ordenActiva.id;
+      const folioProvisional = localRec?.folioProvisional ?? ordenActiva.folio;
+
+      const pagoMut = await enqueueOutboxMutation({
+        clientOrderUuid,
+        folioProvisional,
+        type: 'REGISTRAR_PAGO',
+        payload: {
+          pago: {
+            monto: payload.monto,
+            metodoPago: 'efectivo',
+            propinaMonto: payload.propinaMonto,
+            referencia: 'OFFLINE_CASH',
+          },
+        },
+      });
+
+      await enqueueOutboxMutation({
+        clientOrderUuid,
+        folioProvisional,
+        type: 'CERRAR_ORDEN',
+        payload: {},
+      });
+
+      if (localRec) {
+        await saveOfflineOrder({
+          ...localRec,
+          estatus: 'cerrada',
+          pagos: [
+            ...localRec.pagos,
+            {
+              idempotencyKey: pagoMut.idempotencyKey,
+              monto: new ExactDecimal(payload.monto).toFixed(2),
+              propina: new ExactDecimal(payload.propinaMonto || 0).toFixed(2),
+              metodoPago: 'efectivo',
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        });
+      }
+
+      await cargarMapa();
+      toast.success(
+        `Cuenta ${folioProvisional} cobrada en efectivo (Modo Offline) y encolada para sincronización`,
+      );
+      setCobroOpen(false);
+      setOrdenActiva(null);
+      setItems([]);
+      setSelectedMesa(null);
+      setStep('mesas');
+      return;
+    }
+
     try {
       await api.operaciones.registrarPago({
         ordenId: Number(ordenActiva.id),
@@ -410,10 +712,10 @@ export default function ComanderoPage() {
   const handleImprimirTicket = async (orden: OrdenResponse, esReimpresion: boolean) => {
     setImprimiendoTicket(true);
     const mesaObj = mesas.find((m) => m.id === orden.mesaId);
-    const propinaTotal = (orden.pagos ?? []).reduce(
-      (acc, p) => acc + Number(p.propina || 0),
-      0,
+    const propinaTotalStr = formatDecimalSum(
+      (orden.pagos ?? []).map((p) => p.propina || '0'),
     );
+    const propinaGreaterZero = new ExactDecimal(propinaTotalStr).greaterThan(0);
     const ticketData: TicketOrdenData = {
       id: orden.id,
       folio: orden.folio,
@@ -422,14 +724,14 @@ export default function ComanderoPage() {
       subtotal: orden.subtotal,
       descuento: orden.descuento,
       impuestos: orden.impuestos,
-      propina: propinaTotal > 0 ? propinaTotal.toFixed(2) : undefined,
+      propina: propinaGreaterZero ? propinaTotalStr : undefined,
       total: orden.total,
       esReimpresion,
       esFolioProvisional: orden.folio.startsWith('PROV-'),
       items: (orden.detalles ?? []).map((it) => ({
-        qty: Number(it.cantidad),
+        qty: it.cantidad,
         nombre: it.producto?.nombre ?? `Platillo #${it.productoId}`,
-        total: (Number(it.cantidad) * Number(it.precioUnitario)).toFixed(2),
+        total: formatDecimalMultiply(it.cantidad, it.precioUnitario),
         notas: it.notas,
       })),
     };
@@ -1316,7 +1618,11 @@ export default function ComanderoPage() {
         <CobroModal
           isOpen={cobroOpen}
           onClose={() => setCobroOpen(false)}
-          totalOriginal={Number(ordenActiva.total)}
+          totalOriginal={ordenActiva.total}
+          isOffline={
+            (typeof navigator !== 'undefined' && !navigator.onLine) ||
+            ordenActiva.folio.startsWith('PROV-')
+          }
           onCobrar={handleCobrar}
         />
       )}

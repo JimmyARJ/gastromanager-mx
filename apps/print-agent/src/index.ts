@@ -362,7 +362,7 @@ export function renderPrintJobBytes(job: AgentPrintJobPayload): Uint8Array {
         const importe =
           typeof obj.importe === 'string'
             ? obj.importe
-            : (Number(precioUnitario) * cantidad).toFixed(2);
+            : precioUnitario;
         return {
           cantidad,
           nombre: typeof obj.nombre === 'string' ? obj.nombre : 'Producto',

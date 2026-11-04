@@ -6,3 +6,4 @@ export {
 export { CreatePagoDto } from './create-pago.dto';
 export { UpdateMesaDto } from './update-mesa.dto';
 export * from './cancelar-orden.dto';
+export * from './offline-sync.dto';

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { formatMXN } from '@/lib/utils';
+import { ExactDecimal } from '@gastromanager/shared-types';
 
 export interface CobroSubmitPayload {
   monto: number;
@@ -13,7 +14,8 @@ export interface CobroSubmitPayload {
 interface CobroModalProps {
   isOpen: boolean;
   onClose: () => void;
-  totalOriginal: number;
+  totalOriginal: string | number;
+  isOffline?: boolean;
   onCobrar: (payload: CobroSubmitPayload) => Promise<void>;
 }
 
@@ -23,7 +25,13 @@ const METODOS_PAGO: Array<'efectivo' | 'tarjeta' | 'transferencia'> = [
   'transferencia',
 ];
 
-export function CobroModal({ isOpen, onClose, totalOriginal, onCobrar }: CobroModalProps) {
+export function CobroModal({
+  isOpen,
+  onClose,
+  totalOriginal,
+  isOffline = false,
+  onCobrar,
+}: CobroModalProps) {
   const [propinaPct, setPropinaPct] = useState<number>(0);
   const [customPropina, setCustomPropina] = useState<string>('');
   const [divisiones, setDivisiones] = useState<number>(1);
@@ -32,20 +40,25 @@ export function CobroModal({ isOpen, onClose, totalOriginal, onCobrar }: CobroMo
 
   if (!isOpen) return null;
 
-  const propinaCalculada = customPropina
-    ? parseFloat(customPropina) || 0
-    : Math.round(totalOriginal * propinaPct) / 100;
+  const baseDecimal = new ExactDecimal(totalOriginal);
+  const propinaDecimal = customPropina
+    ? new ExactDecimal(customPropina || '0').toDecimalPlaces(2)
+    : baseDecimal.times(propinaPct).dividedBy(100).toDecimalPlaces(2);
 
-  const granTotal = totalOriginal + propinaCalculada;
-  const montoPorPersona = granTotal / divisiones;
+  const granTotalDecimal = baseDecimal.plus(propinaDecimal);
+  const montoPorPersonaDecimal = granTotalDecimal
+    .dividedBy(divisiones > 0 ? divisiones : 1)
+    .toDecimalPlaces(2);
+
+  const metodoEfectivo = isOffline ? 'efectivo' : metodo;
 
   const handleSubmit = async () => {
     setIsLoading(true);
     try {
       await onCobrar({
-        monto: Number(totalOriginal.toFixed(2)),
-        metodoPago: metodo,
-        propinaMonto: Number(propinaCalculada.toFixed(2)),
+        monto: parseFloat(baseDecimal.toFixed(2)),
+        metodoPago: metodoEfectivo,
+        propinaMonto: parseFloat(propinaDecimal.toFixed(2)),
         divisiones,
       });
       onClose();
@@ -63,15 +76,15 @@ export function CobroModal({ isOpen, onClose, totalOriginal, onCobrar }: CobroMo
           <div className="bg-black/20 p-4 rounded-xl border border-white/5 flex flex-col gap-2">
             <div className="flex justify-between text-white/60">
               <span>Saldo de orden</span>
-              <span className="tabular-nums">{formatMXN(totalOriginal)}</span>
+              <span className="tabular-nums">{formatMXN(baseDecimal.toFixed(2))}</span>
             </div>
             <div className="flex justify-between text-white/60">
               <span>Propina</span>
-              <span className="tabular-nums">{formatMXN(propinaCalculada)}</span>
+              <span className="tabular-nums">{formatMXN(propinaDecimal.toFixed(2))}</span>
             </div>
             <div className="flex justify-between text-xl font-medium pt-2 border-t border-white/10">
               <span>Total a cobrar</span>
-              <span className="tabular-nums">{formatMXN(granTotal)}</span>
+              <span className="tabular-nums">{formatMXN(granTotalDecimal.toFixed(2))}</span>
             </div>
           </div>
 
@@ -112,26 +125,38 @@ export function CobroModal({ isOpen, onClose, totalOriginal, onCobrar }: CobroMo
                 className="flex-1 accent-blue-500"
               />
               <span className="tabular-nums font-medium bg-white/10 px-3 py-1 rounded-lg">
-                {formatMXN(montoPorPersona)} <span className="text-white/40 text-sm">c/u</span>
+                {formatMXN(montoPorPersonaDecimal.toFixed(2))}{' '}
+                <span className="text-white/40 text-sm">c/u</span>
               </span>
             </div>
           </div>
 
           <div>
             <label className="block text-sm text-white/60 mb-2">Método de Pago</label>
+            {isOffline && (
+              <p className="mb-2 text-xs text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-lg px-3 py-1.5">
+                Modo Offline activo: únicamente se permite cobro en efectivo. Tarjeta y transferencia requieren conexión en línea.
+              </p>
+            )}
             <div className="grid grid-cols-3 gap-2">
-              {METODOS_PAGO.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMetodo(m)}
-                  className={`py-3 rounded-xl capitalize transition-all active:scale-[0.98] ${
-                    metodo === m ? 'bg-blue-600 text-white' : 'bg-white/5 hover:bg-white/10'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
+              {METODOS_PAGO.map((m) => {
+                const disabledByOffline = isOffline && m !== 'efectivo';
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    disabled={disabledByOffline}
+                    onClick={() => setMetodo(m)}
+                    className={`py-3 rounded-xl capitalize transition-all active:scale-[0.98] ${
+                      metodoEfectivo === m
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-white/5 hover:bg-white/10'
+                    } ${disabledByOffline ? 'opacity-35 cursor-not-allowed' : ''}`}
+                  >
+                    {m}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

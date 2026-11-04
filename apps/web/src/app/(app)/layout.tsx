@@ -17,6 +17,7 @@ import {
   ShieldAlert,
   Package,
 } from 'lucide-react';
+import { OfflineStatusBar } from '@/components/offline/offline-status-bar';
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -257,6 +258,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           flexDirection: 'column',
         }}
       >
+        <OfflineStatusBar />
         {canViewBilling && billingStatus && (
           <SubscriptionBanner status={billingStatus} />
         )}

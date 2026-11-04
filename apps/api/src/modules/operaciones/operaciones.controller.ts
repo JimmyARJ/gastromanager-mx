@@ -18,6 +18,8 @@ import {
   UpdateMesaDto,
   CancelarOrdenDto,
   AplicarDescuentoDto,
+  SyncOfflineMutationDto,
+  ResolverOrdenRevisionDto,
 } from './dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
@@ -114,5 +116,32 @@ export class OperacionesController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.operacionesService.aplicarDescuento(id, dto, req.user.sub);
+  }
+
+  @AllowWhenSuspended()
+  @RequirePermissions('ordenes:crear')
+  @Post('offline/sync')
+  sincronizarOffline(
+    @Body() dto: SyncOfflineMutationDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.operacionesService.sincronizarMutacionOffline(dto, req.user.sub);
+  }
+
+  @RequirePermissions('ordenes:ver')
+  @Get('offline/pendientes-revision')
+  listarPendientesRevision() {
+    return this.operacionesService.listarOrdenesRequiereRevision();
+  }
+
+  @AllowWhenSuspended()
+  @RequirePermissions('ordenes:cancelar')
+  @Post('offline/ordenes/:id/resolver')
+  resolverOrdenRevision(
+    @Param('id') id: string,
+    @Body() dto: ResolverOrdenRevisionDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.operacionesService.resolverOrdenRevision(id, dto, req.user.sub);
   }
 }
