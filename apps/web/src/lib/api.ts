@@ -221,12 +221,7 @@ export interface ReporteDiarioResponse {
 
 export type PlanId = 'ESENCIAL' | 'PRO' | 'ENTERPRISE';
 export type BillingInterval = 'mensual' | 'anual';
-export type TenantSubscriptionState =
-  | 'TRIALING'
-  | 'ACTIVE'
-  | 'PAST_DUE'
-  | 'SUSPENDED'
-  | 'CANCELED';
+export type TenantSubscriptionState = 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED' | 'CANCELED';
 
 export interface PlanDefinitionItem {
   id: PlanId;
@@ -635,9 +630,7 @@ async function request<T>(endpoint: string, opts: RequestOptions = {}, retries =
   }
 
   if (!res.ok) {
-    const error: ApiErrorPayload = await res
-      .json()
-      .catch(() => ({ mensaje: 'Error de red' }));
+    const error: ApiErrorPayload = await res.json().catch(() => ({ mensaje: 'Error de red' }));
 
     if (res.status === 402) {
       if (typeof window !== 'undefined') {
@@ -676,11 +669,7 @@ async function request<T>(endpoint: string, opts: RequestOptions = {}, retries =
         error,
       );
     }
-    throw new ApiError(
-      error.mensaje || error.message || `Error ${res.status}`,
-      res.status,
-      error,
-    );
+    throw new ApiError(error.mensaje || error.message || `Error ${res.status}`, res.status, error);
   }
 
   return (await res.json()) as T;
@@ -840,12 +829,7 @@ export const api = {
           method: 'POST',
           body: data,
         }),
-      cerrar: (
-        turnoId: number,
-        efectivoContado: number,
-        forzar = false,
-        motivo?: string,
-      ) =>
+      cerrar: (turnoId: number, efectivoContado: number, forzar = false, motivo?: string) =>
         request<TurnoInfo>(`/configuracion/turnos/${turnoId}/cerrar`, {
           method: 'POST',
           body: {
@@ -881,9 +865,7 @@ export const api = {
   },
   inventario: {
     insumos: (soloStockBajo = false) =>
-      request<InsumoItem[]>(
-        `/inventario/insumos${soloStockBajo ? '?soloStockBajo=true' : ''}`,
-      ),
+      request<InsumoItem[]>(`/inventario/insumos${soloStockBajo ? '?soloStockBajo=true' : ''}`),
     crearInsumo: (data: {
       nombre: string;
       unidadMedida: UnidadMedida;
@@ -992,9 +974,7 @@ export const api = {
       if (desde) params.set('desde', desde);
       if (hasta) params.set('hasta', hasta);
       const qs = params.toString();
-      return request<ReporteInventarioCostosResponse>(
-        `/inventario/reportes${qs ? `?${qs}` : ''}`,
-      );
+      return request<ReporteInventarioCostosResponse>(`/inventario/reportes${qs ? `?${qs}` : ''}`);
     },
   },
   impresion: {
@@ -1080,11 +1060,8 @@ export const api = {
         body: { nombre },
       }),
     revocarAgente: (id: string) =>
-      request<{ id: string; nombre: string; estado: string }>(
-        `/impresion/agentes/${id}/revocar`,
-        {
-          method: 'POST',
-        },
-      ),
+      request<{ id: string; nombre: string; estado: string }>(`/impresion/agentes/${id}/revocar`, {
+        method: 'POST',
+      }),
   },
 };

@@ -208,7 +208,8 @@ export default function CocinaPage() {
           </div>
           <h2 className="text-lg font-semibold text-foreground">Cocina al día</h2>
           <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-            No hay comandas pendientes de preparar. Cuando un mesero envíe una orden desde el Comandero aparecerá aquí automáticamente.
+            No hay comandas pendientes de preparar. Cuando un mesero envíe una orden desde el
+            Comandero aparecerá aquí automáticamente.
           </p>
         </div>
       ) : (
@@ -276,10 +277,7 @@ export default function CocinaPage() {
                     const isUpdating = updatingId === detalle.id;
 
                     return (
-                      <div
-                        key={detalle.id}
-                        className="pt-2 first:pt-0 flex flex-col gap-2"
-                      >
+                      <div key={detalle.id} className="pt-2 first:pt-0 flex flex-col gap-2">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-start gap-2.5">
                             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/10 text-xs font-bold text-foreground">
@@ -371,43 +369,41 @@ export default function CocinaPage() {
                 </div>
 
                 {/* Botón inferior de acción rápida para toda la comanda */}
-                {isMesero ? (
-                  orden.detalles.some((d) => getEstadoActual(d) === 'LISTO') && (
-                    <div className="border-t border-white/10 bg-emerald-950/30 p-3">
-                      <button
-                        type="button"
-                        disabled={updatingId === orden.id}
-                        onClick={() => void handleEntregarListosOrden(orden)}
-                        className="touch-action flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 py-2.5 text-xs font-bold text-black shadow-lg shadow-emerald-500/20 transition-all"
-                      >
-                        {updatingId === orden.id ? (
-                          <Loader2 size={14} className="animate-spin" />
-                        ) : (
-                          <CheckCheck size={15} />
-                        )}
-                        Entregar todo lo listo a la mesa
-                      </button>
-                    </div>
-                  )
-                ) : (
-                  tieneEnProceso && (
-                    <div className="border-t border-white/10 bg-black/30 p-3">
-                      <button
-                        type="button"
-                        disabled={bumpingOrdenId === orden.id}
-                        onClick={() => void handleBumpOrden(orden)}
-                        className="touch-action flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 py-2.5 text-xs font-bold text-emerald-300 transition-all"
-                      >
-                        {bumpingOrdenId === orden.id ? (
-                          <Loader2 size={14} className="animate-spin" />
-                        ) : (
-                          <CheckCheck size={15} />
-                        )}
-                        Marcar toda la comanda Lista
-                      </button>
-                    </div>
-                  )
-                )}
+                {isMesero
+                  ? orden.detalles.some((d) => getEstadoActual(d) === 'LISTO') && (
+                      <div className="border-t border-white/10 bg-emerald-950/30 p-3">
+                        <button
+                          type="button"
+                          disabled={updatingId === orden.id}
+                          onClick={() => void handleEntregarListosOrden(orden)}
+                          className="touch-action flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 py-2.5 text-xs font-bold text-black shadow-lg shadow-emerald-500/20 transition-all"
+                        >
+                          {updatingId === orden.id ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <CheckCheck size={15} />
+                          )}
+                          Entregar todo lo listo a la mesa
+                        </button>
+                      </div>
+                    )
+                  : tieneEnProceso && (
+                      <div className="border-t border-white/10 bg-black/30 p-3">
+                        <button
+                          type="button"
+                          disabled={bumpingOrdenId === orden.id}
+                          onClick={() => void handleBumpOrden(orden)}
+                          className="touch-action flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/30 py-2.5 text-xs font-bold text-emerald-300 transition-all"
+                        >
+                          {bumpingOrdenId === orden.id ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <CheckCheck size={15} />
+                          )}
+                          Marcar toda la comanda Lista
+                        </button>
+                      </div>
+                    )}
               </div>
             );
           })}

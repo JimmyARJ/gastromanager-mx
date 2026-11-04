@@ -249,9 +249,7 @@ export class ConfiguracionService {
   }
 
   async findAllRoles() {
-    return this.prisma.withTenant(async (tx) =>
-      tx.role.findMany({ orderBy: { nombre: 'asc' } }),
-    );
+    return this.prisma.withTenant(async (tx) => tx.role.findMany({ orderBy: { nombre: 'asc' } }));
   }
 
   // --- TURNOS Y CAJA Z ---

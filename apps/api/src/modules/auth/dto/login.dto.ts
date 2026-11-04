@@ -15,7 +15,7 @@
 // Porque el mismo username "carlos" puede existir en diferentes restaurantes.
 // El slug identifica a cuÃƒÂ¡l restaurante pertenece el usuario.
 
-import { IsString, MinLength, MaxLength, Length , IsNotEmpty } from 'class-validator';
+import { IsString, MinLength, MaxLength, Length, IsNotEmpty } from 'class-validator';
 
 export class LoginDto {
   @IsString()

@@ -188,7 +188,10 @@ export class LocalQueueStore {
    * Encola un trabajo garantizando idempotencia tanto por job.id como por
    * (tenantId, tipo, referencia, impresoraId). Si ya existe, no lo duplica.
    */
-  enqueue(job: AgentPrintJobPayload, maxAttempts = 4): { added: boolean; entry: PersistedQueueEntry } {
+  enqueue(
+    job: AgentPrintJobPayload,
+    maxAttempts = 4,
+  ): { added: boolean; entry: PersistedQueueEntry } {
     const idempotencyKey = buildIdempotencyKey(job);
     const existing = this.state.jobs.find(
       (e) => e.job.id === job.id || e.idempotencyKey === idempotencyKey,
@@ -217,9 +220,7 @@ export class LocalQueueStore {
   }
 
   getRunnableJobs(nowMs = Date.now()): PersistedQueueEntry[] {
-    return this.state.jobs.filter(
-      (e) => e.status === 'PENDING' && e.nextRetryAt <= nowMs,
-    );
+    return this.state.jobs.filter((e) => e.status === 'PENDING' && e.nextRetryAt <= nowMs);
   }
 
   markInProgress(jobId: string): PersistedQueueEntry | null {
@@ -282,7 +283,7 @@ export class LocalQueueStore {
  */
 export function renderPrintJobBytes(job: AgentPrintJobPayload): Uint8Array {
   const p = job.payload;
-  const rawAncho = typeof p.anchoMm === 'number' ? p.anchoMm : job.impresora?.anchoMm ?? 80;
+  const rawAncho = typeof p.anchoMm === 'number' ? p.anchoMm : (job.impresora?.anchoMm ?? 80);
   const anchoMm: AnchoPapelMm = rawAncho === 58 ? 58 : 80;
 
   if (job.tipo === 'COMANDA') {
@@ -299,9 +300,7 @@ export function renderPrintJobBytes(job: AgentPrintJobPayload): Uint8Array {
       esReimpresion: Boolean(p.esReimpresion ?? job.esReimpresion),
       items: itemsRaw.map((rawItem) => {
         const obj =
-          rawItem && typeof rawItem === 'object'
-            ? (rawItem as Record<string, unknown>)
-            : {};
+          rawItem && typeof rawItem === 'object' ? (rawItem as Record<string, unknown>) : {};
         return {
           cantidad: typeof obj.cantidad === 'number' ? obj.cantidad : 1,
           nombre: typeof obj.nombre === 'string' ? obj.nombre : 'Producto',
@@ -320,18 +319,14 @@ export function renderPrintJobBytes(job: AgentPrintJobPayload): Uint8Array {
     const pagosRaw = Array.isArray(p.pagos) ? p.pagos : [];
     const pagosList = pagosRaw.map((rawPago) => {
       const obj =
-        rawPago && typeof rawPago === 'object'
-          ? (rawPago as Record<string, unknown>)
-          : {};
+        rawPago && typeof rawPago === 'object' ? (rawPago as Record<string, unknown>) : {};
       return {
         metodoPago: typeof obj.metodoPago === 'string' ? obj.metodoPago : 'efectivo',
         monto: typeof obj.monto === 'string' ? obj.monto : '0.00',
       };
     });
     const esReimpresion = Boolean(p.esReimpresion ?? job.esReimpresion);
-    const tieneEfectivo = pagosList.some(
-      (pg) => pg.metodoPago.toLowerCase() === 'efectivo',
-    );
+    const tieneEfectivo = pagosList.some((pg) => pg.metodoPago.toLowerCase() === 'efectivo');
 
     const input: TicketTemplateData = {
       restaurante: typeof p.restaurante === 'string' ? p.restaurante : 'GastroManager MX',
@@ -347,34 +342,25 @@ export function renderPrintJobBytes(job: AgentPrintJobPayload): Uint8Array {
       impuestos: typeof p.impuestos === 'string' ? p.impuestos : '0.00',
       propina: typeof p.propina === 'string' ? p.propina : '0.00',
       total: typeof p.total === 'string' ? p.total : '0.00',
-      qrFacturacionUrl:
-        typeof p.qrFacturacionUrl === 'string' ? p.qrFacturacionUrl : undefined,
+      qrFacturacionUrl: typeof p.qrFacturacionUrl === 'string' ? p.qrFacturacionUrl : undefined,
       abrirCajon: tieneEfectivo && !esReimpresion,
       items: itemsRaw.map((rawItem) => {
         const obj =
-          rawItem && typeof rawItem === 'object'
-            ? (rawItem as Record<string, unknown>)
-            : {};
+          rawItem && typeof rawItem === 'object' ? (rawItem as Record<string, unknown>) : {};
         const modsRaw = Array.isArray(obj.modificadores) ? obj.modificadores : [];
         const cantidad = typeof obj.cantidad === 'number' ? obj.cantidad : 1;
-        const precioUnitario =
-          typeof obj.precioUnitario === 'string' ? obj.precioUnitario : '0.00';
-        const importe =
-          typeof obj.importe === 'string'
-            ? obj.importe
-            : precioUnitario;
+        const precioUnitario = typeof obj.precioUnitario === 'string' ? obj.precioUnitario : '0.00';
+        const importe = typeof obj.importe === 'string' ? obj.importe : precioUnitario;
         return {
           cantidad,
           nombre: typeof obj.nombre === 'string' ? obj.nombre : 'Producto',
           precioUnitario,
           importe,
           modificadores: modsRaw.map((m) => {
-            const mObj =
-              m && typeof m === 'object' ? (m as Record<string, unknown>) : {};
+            const mObj = m && typeof m === 'object' ? (m as Record<string, unknown>) : {};
             return {
               nombre: typeof mObj.nombre === 'string' ? mObj.nombre : '',
-              precioExtra:
-                typeof mObj.precioExtra === 'string' ? mObj.precioExtra : '0.00',
+              precioExtra: typeof mObj.precioExtra === 'string' ? mObj.precioExtra : '0.00',
             };
           }),
         };
@@ -390,11 +376,7 @@ export function renderPrintJobBytes(job: AgentPrintJobPayload): Uint8Array {
         ? (p.desgloseZ as Record<string, unknown>)
         : {};
     const strField = (val: unknown, fallback = '0.00'): string =>
-      typeof val === 'string'
-        ? val
-        : typeof val === 'number'
-          ? val.toFixed(2)
-          : fallback;
+      typeof val === 'string' ? val : typeof val === 'number' ? val.toFixed(2) : fallback;
 
     const input: CorteZTemplateData = {
       restaurante: typeof p.restaurante === 'string' ? p.restaurante : 'GastroManager MX',
@@ -402,8 +384,7 @@ export function renderPrintJobBytes(job: AgentPrintJobPayload): Uint8Array {
       responsable: typeof p.responsable === 'string' ? p.responsable : 'Cajero',
       fechaApertura:
         typeof p.fechaApertura === 'string' ? p.fechaApertura : new Date().toISOString(),
-      fechaCierre:
-        typeof p.fechaCierre === 'string' ? p.fechaCierre : new Date().toISOString(),
+      fechaCierre: typeof p.fechaCierre === 'string' ? p.fechaCierre : new Date().toISOString(),
       anchoMm,
       esReimpresion: Boolean(p.esReimpresion ?? job.esReimpresion),
       apertura: strField(desgloseRaw.fondoInicial ?? desgloseRaw.apertura),
@@ -423,16 +404,12 @@ export function renderPrintJobBytes(job: AgentPrintJobPayload): Uint8Array {
     impresoraNombre:
       typeof p.impresoraNombre === 'string'
         ? p.impresoraNombre
-        : job.impresora?.nombre ?? 'Impresora Térmica',
-    tipo: typeof p.tipo === 'string' ? p.tipo : job.impresora?.tipo ?? 'cocina',
-    conexion:
-      typeof p.conexion === 'string' ? p.conexion : job.impresora?.conexion ?? 'red',
+        : (job.impresora?.nombre ?? 'Impresora Térmica'),
+    tipo: typeof p.tipo === 'string' ? p.tipo : (job.impresora?.tipo ?? 'cocina'),
+    conexion: typeof p.conexion === 'string' ? p.conexion : (job.impresora?.conexion ?? 'red'),
     ipAddress:
-      typeof p.ipAddress === 'string'
-        ? p.ipAddress
-        : job.impresora?.ipAddress ?? '127.0.0.1',
-    puerto:
-      typeof p.puerto === 'number' ? p.puerto : job.impresora?.puerto ?? 9100,
+      typeof p.ipAddress === 'string' ? p.ipAddress : (job.impresora?.ipAddress ?? '127.0.0.1'),
+    puerto: typeof p.puerto === 'number' ? p.puerto : (job.impresora?.puerto ?? 9100),
     anchoMm,
     fechaHora: typeof p.fechaHora === 'string' ? p.fechaHora : new Date().toISOString(),
   };
@@ -500,9 +477,7 @@ export async function sendBytesOverWindowsUsb(
     throw new Error('Dispositivo USB no configurado');
   }
   const targetPath =
-    trimmed.startsWith('\\\\') || path.isAbsolute(trimmed)
-      ? trimmed
-      : `\\\\localhost\\${trimmed}`;
+    trimmed.startsWith('\\\\') || path.isAbsolute(trimmed) ? trimmed : `\\\\localhost\\${trimmed}`;
 
   await fs.promises.writeFile(targetPath, Buffer.from(payload));
 }
@@ -726,9 +701,7 @@ export class PrintAgentRuntime {
     if (job.impresora) {
       return job.impresora;
     }
-    const found = this.options.store
-      .getState()
-      .printers.find((p) => p.id === job.impresoraId);
+    const found = this.options.store.getState().printers.find((p) => p.id === job.impresoraId);
     if (!found) {
       throw new Error(`Impresora ID ${job.impresoraId} no encontrada en configuración local`);
     }
@@ -984,8 +957,7 @@ export class PrintAgentRuntime {
                 res.end(
                   JSON.stringify({
                     code: 'TENANT_NO_COINCIDE',
-                    message:
-                      'El agente local solo acepta trabajos del restaurante emparejado.',
+                    message: 'El agente local solo acepta trabajos del restaurante emparejado.',
                   }),
                 );
                 return;
@@ -1014,10 +986,7 @@ export class PrintAgentRuntime {
                 impresora: parsed.impresora,
               };
 
-              const { added, entry } = this.options.store.enqueue(
-                jobPayload,
-                this.maxAttempts,
-              );
+              const { added, entry } = this.options.store.enqueue(jobPayload, this.maxAttempts);
               await this.processLocalQueue();
 
               res.writeHead(added ? 201 : 200, { 'Content-Type': 'application/json' });

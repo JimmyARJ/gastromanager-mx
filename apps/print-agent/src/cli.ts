@@ -1,9 +1,5 @@
 import * as path from 'path';
-import {
-  LocalQueueStore,
-  HttpCloudApiClient,
-  PrintAgentRuntime,
-} from './index';
+import { LocalQueueStore, HttpCloudApiClient, PrintAgentRuntime } from './index';
 
 async function main() {
   const apiUrl = process.env.GASTROMANAGER_API_URL ?? 'http://localhost:4000/api/v1';

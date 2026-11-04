@@ -15,14 +15,7 @@
 // NestJS responde: 400 Bad Request → "nombre must be longer than 2 characters"
 // Tu código NUNCA ve esa petición mala. Seguridad gratis.
 
-import {
-  IsString,
-  IsEmail,
-  MinLength,
-  MaxLength,
-  Matches,
-  IsOptional,
-} from 'class-validator';
+import { IsString, IsEmail, MinLength, MaxLength, Matches, IsOptional } from 'class-validator';
 
 export class RegisterTenantDto {
   // ─── Datos del restaurante ───
@@ -38,7 +31,8 @@ export class RegisterTenantDto {
   @MinLength(3)
   @MaxLength(50)
   @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
-    message: 'El slug solo puede contener letras minúsculas, números y guiones (ej: "tacos-el-patron")',
+    message:
+      'El slug solo puede contener letras minúsculas, números y guiones (ej: "tacos-el-patron")',
   })
   slug: string;
 

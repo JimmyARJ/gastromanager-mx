@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  Inject,
-  NotFoundException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable, Inject, NotFoundException, BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -216,9 +211,7 @@ export class BillingService {
     return { plan: metaPlan, intervalo: metaIntervalo };
   }
 
-  private mapProviderStatus(
-    status: string,
-  ): TenantSubscriptionState {
+  private mapProviderStatus(status: string): TenantSubscriptionState {
     switch (status) {
       case 'trialing':
         return 'TRIALING';
@@ -431,7 +424,7 @@ export class BillingService {
       const graceUntil =
         nuevoEstado === 'PAST_DUE'
           ? new Date(now.getTime() + GRACE_DAYS * MS_PER_DAY)
-          : currentSub?.graceUntil ?? null;
+          : (currentSub?.graceUntil ?? null);
 
       const updatedSub = currentSub
         ? await tx.subscription.update({
@@ -518,10 +511,7 @@ export class BillingService {
         data: { id, tipo },
       });
     } catch (err: unknown) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === 'P2002'
-      ) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         return;
       }
       throw err;

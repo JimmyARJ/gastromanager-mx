@@ -76,9 +76,7 @@ export class OperacionesService {
     tx: Prisma.TransactionClient,
     detalles: DetalleOrdenItemDto[],
   ): Promise<Map<number, PricingModificador>> {
-    const allIds = Array.from(
-      new Set(detalles.flatMap((d) => d.modificadorOpcionIds ?? [])),
-    );
+    const allIds = Array.from(new Set(detalles.flatMap((d) => d.modificadorOpcionIds ?? [])));
     if (allIds.length === 0) {
       return new Map<number, PricingModificador>();
     }
@@ -459,12 +457,7 @@ export class OperacionesService {
         orden.meseroId,
       );
 
-      const printJobs = await this.impresion.encolarComandaEnTx(
-        tx,
-        tenantId,
-        id,
-        nuevaRonda,
-      );
+      const printJobs = await this.impresion.encolarComandaEnTx(tx, tenantId, id, nuevaRonda);
 
       return {
         emitted: true as const,
@@ -847,13 +840,12 @@ export class OperacionesService {
 
       if (dto.type === 'CREATE_ORDEN') {
         const detallesInput = dto.detalles ?? [];
-        const { itemsResueltos, discrepancias } =
-          await this.resolverPreciosDetallesOfflineEnTx(
-            tx,
-            detallesInput,
-            dto.catalogoVersion,
-            dto.fechaOrdenOffline,
-          );
+        const { itemsResueltos, discrepancias } = await this.resolverPreciosDetallesOfflineEnTx(
+          tx,
+          detallesInput,
+          dto.catalogoVersion,
+          dto.fechaOrdenOffline,
+        );
 
         if (!orden) {
           const folioRows = await tx.$queryRaw<FolioRow[]>`
@@ -878,8 +870,7 @@ export class OperacionesService {
             ivaTasa,
           });
 
-          const estatusInicial =
-            discrepancias.length > 0 ? 'REQUIERE_REVISION' : 'abierta';
+          const estatusInicial = discrepancias.length > 0 ? 'REQUIERE_REVISION' : 'abierta';
           if (discrepancias.length > 0) {
             estatusMutacion = 'REQUIERE_REVISION';
             advertencia = discrepancias.join(' | ');
@@ -929,9 +920,7 @@ export class OperacionesService {
         } else {
           // Si la orden ya existía (ej. creada por otro dispositivo o reintento), fusionar renglones nuevos
           for (const it of itemsResueltos) {
-            const yaExiste = orden.detalles.some(
-              (d) => d.clientUuid === it.clientLineUuid,
-            );
+            const yaExiste = orden.detalles.some((d) => d.clientUuid === it.clientLineUuid);
             if (!yaExiste) {
               await tx.detalleOrden.create({
                 data: {
@@ -968,13 +957,12 @@ export class OperacionesService {
           throw new NotFoundException('ORDEN_OFFLINE_NO_ENCONTRADA');
         }
         const detallesInput = dto.detalles ?? [];
-        const { itemsResueltos, discrepancias } =
-          await this.resolverPreciosDetallesOfflineEnTx(
-            tx,
-            detallesInput,
-            dto.catalogoVersion,
-            dto.fechaOrdenOffline,
-          );
+        const { itemsResueltos, discrepancias } = await this.resolverPreciosDetallesOfflineEnTx(
+          tx,
+          detallesInput,
+          dto.catalogoVersion,
+          dto.fechaOrdenOffline,
+        );
 
         if (orden.estatus === 'cerrada' || orden.estatus === 'cancelada') {
           const msgConflicto =
@@ -993,9 +981,7 @@ export class OperacionesService {
           });
         } else {
           for (const it of itemsResueltos) {
-            const yaExiste = orden.detalles.some(
-              (d) => d.clientUuid === it.clientLineUuid,
-            );
+            const yaExiste = orden.detalles.some((d) => d.clientUuid === it.clientLineUuid);
             if (!yaExiste) {
               await tx.detalleOrden.create({
                 data: {
@@ -1016,8 +1002,7 @@ export class OperacionesService {
             }
           }
           const calc = await this.recalcularTotalesOrdenEnTx(tx, tenantId, orden.id);
-          const nuevoEstatus =
-            discrepancias.length > 0 ? 'REQUIERE_REVISION' : orden.estatus;
+          const nuevoEstatus = discrepancias.length > 0 ? 'REQUIERE_REVISION' : orden.estatus;
           if (discrepancias.length > 0) {
             estatusMutacion = 'REQUIERE_REVISION';
             advertencia = discrepancias.join(' | ');
@@ -1100,8 +1085,7 @@ export class OperacionesService {
         const pendientes = orden.detalles.filter((d) => !d.horaEnviado);
         if (pendientes.length > 0) {
           const enviados = orden.detalles.filter((d) => Boolean(d.horaEnviado));
-          const maxRonda =
-            enviados.length > 0 ? Math.max(...enviados.map((d) => d.ronda)) : 0;
+          const maxRonda = enviados.length > 0 ? Math.max(...enviados.map((d) => d.ronda)) : 0;
           const nuevaRonda = maxRonda + 1;
 
           await tx.detalleOrden.updateMany({
@@ -1145,10 +1129,7 @@ export class OperacionesService {
           throw new UnprocessableEntityException('METODO_PAGO_NO_PERMITIDO_OFFLINE');
         }
 
-        const montoCobrado = new Decimal(dto.pago.monto).toDecimalPlaces(
-          2,
-          Decimal.ROUND_HALF_UP,
-        );
+        const montoCobrado = new Decimal(dto.pago.monto).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
         const pagoExistente = await tx.pago.findUnique({
           where: {
             tenantId_idempotencyKey: {
@@ -1189,10 +1170,7 @@ export class OperacionesService {
         }
 
         const todosPagos = await tx.pago.findMany({ where: { ordenId: orden.id } });
-        const totalCobradoAcum = todosPagos.reduce(
-          (acc, p) => acc.plus(p.monto),
-          new Decimal(0),
-        );
+        const totalCobradoAcum = todosPagos.reduce((acc, p) => acc.plus(p.monto), new Decimal(0));
 
         let motivoExtra: string | null = null;
         if (orden.estatus === 'cerrada' || orden.estatus === 'cancelada') {
@@ -1209,9 +1187,7 @@ export class OperacionesService {
             where: { id: orden.id },
             data: {
               estatus: 'REQUIERE_REVISION',
-              motivoRevision: [orden.motivoRevision, motivoExtra]
-                .filter(Boolean)
-                .join(' | '),
+              motivoRevision: [orden.motivoRevision, motivoExtra].filter(Boolean).join(' | '),
             },
             include: { detalles: true, pagos: true, descuentos: true },
           });
@@ -1310,9 +1286,7 @@ export class OperacionesService {
           subtotal: o.subtotal.toFixed(2),
           impuestos: o.impuestos.toFixed(2),
           total: o.total.toFixed(2),
-          totalPagado: o.pagos
-            .reduce((acc, p) => acc.plus(p.monto), new Decimal(0))
-            .toFixed(2),
+          totalPagado: o.pagos.reduce((acc, p) => acc.plus(p.monto), new Decimal(0)).toFixed(2),
           mesa: o.mesa ? o.mesa.numeroMesa : 'Para llevar',
           mesero: o.mesero.nombreCompleto,
           createdAt: o.createdAt,
@@ -1344,10 +1318,7 @@ export class OperacionesService {
         throw new BadRequestException('ORDEN_NO_REQUIERE_REVISION');
       }
 
-      const totalPagado = orden.pagos.reduce(
-        (acc, p) => acc.plus(p.monto),
-        new Decimal(0),
-      );
+      const totalPagado = orden.pagos.reduce((acc, p) => acc.plus(p.monto), new Decimal(0));
 
       let dataUpdate: Prisma.OrdenUpdateInput = {
         estatus: 'cerrada',

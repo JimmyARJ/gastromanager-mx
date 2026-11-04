@@ -90,10 +90,7 @@ export function formatCantidad(value: string | number | null | undefined): strin
  * Devuelve el nombre amigable en español de la unidad de medida.
  * Ej: ('kg', 1.8) -> 'kilos', ('kg', 1) -> 'kilo'
  */
-export function formatUnidadHumana(
-  unidad: string,
-  cantidad?: string | number | null,
-): string {
+export function formatUnidadHumana(unidad: string, cantidad?: string | number | null): string {
   const num = parseMontoMX(cantidad ?? 2);
   const esSingular = Math.abs(num) === 1;
   const u = unidad.toLowerCase();

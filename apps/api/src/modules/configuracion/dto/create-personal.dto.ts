@@ -1,4 +1,13 @@
-import { IsString, MinLength, MaxLength, IsOptional, IsEmail, IsInt, Length, ValidateIf } from 'class-validator';
+import {
+  IsString,
+  MinLength,
+  MaxLength,
+  IsOptional,
+  IsEmail,
+  IsInt,
+  Length,
+  ValidateIf,
+} from 'class-validator';
 
 export class CreatePersonalDto {
   @IsString()

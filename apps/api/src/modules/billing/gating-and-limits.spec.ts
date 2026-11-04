@@ -101,7 +101,11 @@ describe('Paso 3 — TenantStatusGuard, LimitsService y Feature Gating', () => {
       for (const sub of suspendedSubs) {
         const prismaMock = createPrismaSubMock(sub);
 
-        for (const url of ['/operaciones/ordenes', '/operaciones/ordenes/1/items', '/configuracion/turnos/abrir']) {
+        for (const url of [
+          '/operaciones/ordenes',
+          '/operaciones/ordenes/1/items',
+          '/configuracion/turnos/abrir',
+        ]) {
           const { context, reflector } = createMockContext({
             method: 'POST',
             url,
@@ -133,7 +137,9 @@ describe('Paso 3 — TenantStatusGuard, LimitsService y Feature Gating', () => {
 
       // 1. GET pasa
       const getCtx = createMockContext({ method: 'GET', url: '/operaciones/ordenes/1', tenantId });
-      await expect(new TenantStatusGuard(getCtx.reflector, prismaMock).canActivate(getCtx.context)).resolves.toBe(true);
+      await expect(
+        new TenantStatusGuard(getCtx.reflector, prismaMock).canActivate(getCtx.context),
+      ).resolves.toBe(true);
 
       // 2. /billing/* pasa incluso en POST
       const billingCtx = createMockContext({
@@ -142,7 +148,9 @@ describe('Paso 3 — TenantStatusGuard, LimitsService y Feature Gating', () => {
         controllerName: 'BillingController',
         tenantId,
       });
-      await expect(new TenantStatusGuard(billingCtx.reflector, prismaMock).canActivate(billingCtx.context)).resolves.toBe(true);
+      await expect(
+        new TenantStatusGuard(billingCtx.reflector, prismaMock).canActivate(billingCtx.context),
+      ).resolves.toBe(true);
 
       // 3. /auth/* pasa incluso en POST
       const authCtx = createMockContext({
@@ -151,17 +159,25 @@ describe('Paso 3 — TenantStatusGuard, LimitsService y Feature Gating', () => {
         controllerName: 'AuthController',
         tenantId,
       });
-      await expect(new TenantStatusGuard(authCtx.reflector, prismaMock).canActivate(authCtx.context)).resolves.toBe(true);
+      await expect(
+        new TenantStatusGuard(authCtx.reflector, prismaMock).canActivate(authCtx.context),
+      ).resolves.toBe(true);
 
       // 4. @AllowWhenSuspended() pasa (cobrar orden abierta, cerrar orden, cerrar turno)
-      for (const url of ['/operaciones/pagos', '/operaciones/ordenes/1/cerrar', '/configuracion/turnos/1/cerrar']) {
+      for (const url of [
+        '/operaciones/pagos',
+        '/operaciones/ordenes/1/cerrar',
+        '/configuracion/turnos/1/cerrar',
+      ]) {
         const allowCtx = createMockContext({
           method: 'POST',
           url,
           tenantId,
           allowWhenSuspended: true,
         });
-        await expect(new TenantStatusGuard(allowCtx.reflector, prismaMock).canActivate(allowCtx.context)).resolves.toBe(true);
+        await expect(
+          new TenantStatusGuard(allowCtx.reflector, prismaMock).canActivate(allowCtx.context),
+        ).resolves.toBe(true);
       }
     });
   });
@@ -187,7 +203,9 @@ describe('Paso 3 — TenantStatusGuard, LimitsService y Feature Gating', () => {
       });
 
       await expect(
-        new TenantStatusGuard(esencialCtx.reflector, prismaEsencial).canActivate(esencialCtx.context),
+        new TenantStatusGuard(esencialCtx.reflector, prismaEsencial).canActivate(
+          esencialCtx.context,
+        ),
       ).rejects.toMatchObject({
         status: 402,
         response: expect.objectContaining({
@@ -285,8 +303,12 @@ describe('Paso 3 — TenantStatusGuard, LimitsService y Feature Gating', () => {
         personal: { count: jest.fn().mockResolvedValue(500) },
         mesa: { count: jest.fn().mockResolvedValue(500) },
       };
-      await expect(limitsService.assertPuedeCrearUsuario(txEnterprise, tenantId)).resolves.toBeUndefined();
-      await expect(limitsService.assertPuedeCrearMesa(txEnterprise, tenantId)).resolves.toBeUndefined();
+      await expect(
+        limitsService.assertPuedeCrearUsuario(txEnterprise, tenantId),
+      ).resolves.toBeUndefined();
+      await expect(
+        limitsService.assertPuedeCrearMesa(txEnterprise, tenantId),
+      ).resolves.toBeUndefined();
     });
   });
 });

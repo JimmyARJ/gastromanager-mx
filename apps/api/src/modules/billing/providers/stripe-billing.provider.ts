@@ -10,9 +10,7 @@ import { validateBillingEnv, ValidatedStripeEnv } from '../../../common/config/e
 
 export const STRIPE_API_VERSION: Stripe.LatestApiVersion = '2026-09-30.endive';
 
-function extractId(
-  ref: string | { id: string } | null | undefined,
-): string | null {
+function extractId(ref: string | { id: string } | null | undefined): string | null {
   if (!ref) return null;
   return typeof ref === 'string' ? ref : ref.id;
 }

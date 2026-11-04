@@ -14,11 +14,7 @@ import {
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth-context';
 import { api, OrdenRevisionItem } from '@/lib/api';
-import {
-  listOutboxMutations,
-  OutboxMutationRecord,
-  removeOutboxMutation,
-} from '@/lib/offline-db';
+import { listOutboxMutations, OutboxMutationRecord, removeOutboxMutation } from '@/lib/offline-db';
 import { syncOutboxPendingMutations } from '@/lib/offline-sync';
 import { formatMXN } from '@/lib/utils';
 
@@ -194,13 +190,14 @@ export function OfflineStatusBar() {
           )}
 
           <span data-testid="outbox-pending-counter" className="text-[11px] font-medium">
-            Cola de sincronización:{' '}
-            <strong className="font-mono">{pendingMutations.length}</strong> pendiente(s)
+            Cola de sincronización: <strong className="font-mono">{pendingMutations.length}</strong>{' '}
+            pendiente(s)
           </span>
 
           {!isOnline && (
             <span className="hidden md:inline text-[11px] text-amber-200/90">
-              Permitido: menú en caché, crear orden, enviar a cocina y cobrar en efectivo (folio provisional).
+              Permitido: menú en caché, crear orden, enviar a cocina y cobrar en efectivo (folio
+              provisional).
             </span>
           )}
         </div>
@@ -243,7 +240,8 @@ export function OfflineStatusBar() {
               <h3 className="text-lg font-bold">Sesión de Turno Expirada (12 h)</h3>
             </div>
             <p className="text-sm text-zinc-300 mb-6">
-              La sesión offline está limitada a la duración máxima de un turno operativo (12 horas). Para continuar operando, conéctate a internet e inicia sesión nuevamente.
+              La sesión offline está limitada a la duración máxima de un turno operativo (12 horas).
+              Para continuar operando, conéctate a internet e inicia sesión nuevamente.
             </p>
             <button
               type="button"
@@ -267,7 +265,8 @@ export function OfflineStatusBar() {
                   Bandeja de Pendientes con Problema y Revisión Offline
                 </h2>
                 <p className="text-xs text-zinc-400">
-                  Órdenes en estado REQUIERE_REVISION, discrepancias de precios offline y conflictos de sincronización.
+                  Órdenes en estado REQUIERE_REVISION, discrepancias de precios offline y conflictos
+                  de sincronización.
                 </p>
               </div>
               <button
@@ -318,7 +317,9 @@ export function OfflineStatusBar() {
                         </div>
 
                         <p className="text-xs text-amber-100 bg-black/30 rounded-lg p-2.5 border border-amber-500/20">
-                          <strong>Motivo:</strong> {ord.motivoRevision || 'Discrepancia detectada al sincronizar modo offline.'}
+                          <strong>Motivo:</strong>{' '}
+                          {ord.motivoRevision ||
+                            'Discrepancia detectada al sincronizar modo offline.'}
                         </p>
 
                         <div className="flex flex-wrap items-center justify-between text-xs text-zinc-300">
@@ -361,9 +362,7 @@ export function OfflineStatusBar() {
                               <button
                                 type="button"
                                 disabled={resolviendoId === ord.id}
-                                onClick={() =>
-                                  void handleResolverOrden(ord.id, 'AJUSTAR_CATALOGO')
-                                }
+                                onClick={() => void handleResolverOrden(ord.id, 'AJUSTAR_CATALOGO')}
                                 className="rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs font-semibold text-white transition-colors"
                               >
                                 Cerrar Conservando Catálogo
@@ -388,7 +387,8 @@ export function OfflineStatusBar() {
                 </h3>
                 {problemMutations.length === 0 ? (
                   <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-xs text-zinc-400">
-                    No hay mutaciones locales retenidas por error permanente (409/422) o conflicto de edición.
+                    No hay mutaciones locales retenidas por error permanente (409/422) o conflicto
+                    de edición.
                   </div>
                 ) : (
                   <div className="space-y-2.5">

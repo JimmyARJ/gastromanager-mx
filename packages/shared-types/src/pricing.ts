@@ -1,4 +1,5 @@
-export type DecimalInput = ExactDecimal | string | number | { toFixed(dp?: number): string; toString(): string };
+export type DecimalInput =
+  ExactDecimal | string | number | { toFixed(dp?: number): string; toString(): string };
 
 const INTERNAL_DECIMALS = 8;
 const SCALE = BigInt(10 ** INTERNAL_DECIMALS); // 100_000_000n
@@ -7,10 +8,7 @@ function parseToScaledBigInt(input: DecimalInput): bigint {
   if (input instanceof ExactDecimal) {
     return input.rawScaledValue();
   }
-  const rawStr =
-    typeof input === 'object' && input !== null
-      ? input.toString()
-      : String(input);
+  const rawStr = typeof input === 'object' && input !== null ? input.toString() : String(input);
 
   const trimmed = rawStr.trim();
   if (!trimmed || trimmed === '0') return 0n;
@@ -88,7 +86,7 @@ export class ExactDecimal {
     if (divisor === 0n) {
       throw new Error('DIVISION_POR_CERO');
     }
-    const negative = (this.scaled < 0n) !== (divisor < 0n);
+    const negative = this.scaled < 0n !== divisor < 0n;
     const numAbs = this.scaled < 0n ? -this.scaled : this.scaled;
     const denAbs = divisor < 0n ? -divisor : divisor;
 
@@ -131,10 +129,7 @@ export class ExactDecimal {
     if (dp <= 0) {
       return `${negative && intPart > 0n ? '-' : ''}${intPart.toString()}`;
     }
-    const fracStr = fracPart
-      .toString()
-      .padStart(INTERNAL_DECIMALS, '0')
-      .slice(0, dp);
+    const fracStr = fracPart.toString().padStart(INTERNAL_DECIMALS, '0').slice(0, dp);
     const sign = negative && (intPart > 0n || BigInt(fracStr) > 0n) ? '-' : '';
     return `${sign}${intPart.toString()}.${fracStr}`;
   }
@@ -235,16 +230,11 @@ export function calcularOrdenCompartida(orden: SharedPricingOrden): SharedPricin
     ),
     brutoRedondeado,
   );
-  const neto = ExactDecimal.max(
-    new ExactDecimal(0),
-    brutoRedondeado.minus(descuentoTopado),
-  );
+  const neto = ExactDecimal.max(new ExactDecimal(0), brutoRedondeado.minus(descuentoTopado));
 
   if (orden.ivaIncluido) {
     const total = neto;
-    const subtotal = total
-      .dividedBy(tasa.plus(1))
-      .toDecimalPlaces(2, ExactDecimal.ROUND_HALF_UP);
+    const subtotal = total.dividedBy(tasa.plus(1)).toDecimalPlaces(2, ExactDecimal.ROUND_HALF_UP);
     const impuestos = total.minus(subtotal);
     return {
       subtotal,
@@ -254,9 +244,7 @@ export function calcularOrdenCompartida(orden: SharedPricingOrden): SharedPricin
     };
   } else {
     const subtotal = neto;
-    const impuestos = subtotal
-      .times(tasa)
-      .toDecimalPlaces(2, ExactDecimal.ROUND_HALF_UP);
+    const impuestos = subtotal.times(tasa).toDecimalPlaces(2, ExactDecimal.ROUND_HALF_UP);
     const total = subtotal.plus(impuestos);
     return {
       subtotal,

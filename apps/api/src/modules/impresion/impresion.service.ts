@@ -144,9 +144,7 @@ export class ImpresionService {
           ...(dto.puerto !== undefined ? { puerto: dto.puerto } : {}),
           ...(dto.usbDispositivo !== undefined ? { usbDispositivo: dto.usbDispositivo } : {}),
           ...(dto.anchoMm !== undefined ? { anchoMm: dto.anchoMm } : {}),
-          ...(dto.esPredeterminada !== undefined
-            ? { esPredeterminada: dto.esPredeterminada }
-            : {}),
+          ...(dto.esPredeterminada !== undefined ? { esPredeterminada: dto.esPredeterminada } : {}),
           ...(dto.activa !== undefined ? { activa: dto.activa } : {}),
         },
       });
@@ -465,7 +463,7 @@ export class ImpresionService {
       }));
 
       const targetImpresora = opciones?.impresoraId
-        ? impresorasEstacion.find((i) => i.id === opciones.impresoraId) ?? null
+        ? (impresorasEstacion.find((i) => i.id === opciones.impresoraId) ?? null)
         : resolverImpresoraCaja(impresorasEstacion);
 
       if (!targetImpresora) {
@@ -595,7 +593,7 @@ export class ImpresionService {
       }));
 
       const targetImpresora = opciones?.impresoraId
-        ? impresorasEstacion.find((i) => i.id === opciones.impresoraId) ?? null
+        ? (impresorasEstacion.find((i) => i.id === opciones.impresoraId) ?? null)
         : resolverImpresoraCaja(impresorasEstacion);
 
       if (!targetImpresora) {

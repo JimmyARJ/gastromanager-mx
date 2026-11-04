@@ -121,10 +121,7 @@ export class OperacionesController {
   @AllowWhenSuspended()
   @RequirePermissions('ordenes:crear')
   @Post('offline/sync')
-  sincronizarOffline(
-    @Body() dto: SyncOfflineMutationDto,
-    @Req() req: AuthenticatedRequest,
-  ) {
+  sincronizarOffline(@Body() dto: SyncOfflineMutationDto, @Req() req: AuthenticatedRequest) {
     return this.operacionesService.sincronizarMutacionOffline(dto, req.user.sub);
   }
 

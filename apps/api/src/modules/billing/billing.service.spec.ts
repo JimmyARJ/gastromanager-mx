@@ -1,10 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import Stripe = require('stripe');
 import { BillingService } from './billing.service';
-import {
-  BillingProvider,
-  ProviderSubscriptionSnapshot,
-} from './ports/billing-provider.port';
+import { BillingProvider, ProviderSubscriptionSnapshot } from './ports/billing-provider.port';
 import { STRIPE_API_VERSION } from './providers/stripe-billing.provider';
 
 describe('BillingService & Webhook Idempotente (Paso 2)', () => {
@@ -157,11 +154,7 @@ describe('BillingService & Webhook Idempotente (Paso 2)', () => {
       retrieveSubscription: jest.fn(async () => providerSnapshot),
     };
 
-    billingService = new BillingService(
-      mockPrisma as never,
-      mockAudit as never,
-      mockProvider,
-    );
+    billingService = new BillingService(mockPrisma as never, mockAudit as never, mockProvider);
   });
 
   function signPayload(payloadObj: Record<string, unknown>) {
@@ -175,9 +168,9 @@ describe('BillingService & Webhook Idempotente (Paso 2)', () => {
 
   it('1. Rechaza con 400 FIRMA_WEBHOOK_INVALIDA cuando la firma es inválida', async () => {
     const rawBody = Buffer.from(JSON.stringify({ id: 'evt_bad', type: 'invoice.paid' }), 'utf8');
-    await expect(
-      billingService.handleWebhook(rawBody, 't=123,v1=firma_falsa'),
-    ).rejects.toThrow(BadRequestException);
+    await expect(billingService.handleWebhook(rawBody, 't=123,v1=firma_falsa')).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('2. Procesa evento válido e ignora duplicados de forma idempotente (200 duplicate: true)', async () => {

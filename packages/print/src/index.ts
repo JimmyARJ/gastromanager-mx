@@ -338,11 +338,7 @@ export function renderComandaCocina(data: ComandaTemplateData): RenderResult {
   }
 
   previewLines.push(divider(cols, '='));
-  byteChunks.push(
-    encodeCp858(divider(cols, '=') + '\n'),
-    ESCPOS.FEED_3,
-    ESCPOS.CUT_FULL,
-  );
+  byteChunks.push(encodeCp858(divider(cols, '=') + '\n'), ESCPOS.FEED_3, ESCPOS.CUT_FULL);
 
   return {
     bytes: concatUint8Arrays(byteChunks),
@@ -693,7 +689,9 @@ export function renderPaginaPrueba(data: PruebaTemplateData): RenderResult {
     formatColumns('Estación:', data.tipo.toUpperCase(), cols),
     formatColumns(
       'Conexión:',
-      data.ipAddress ? `${data.conexion} (${data.ipAddress}:${data.puerto ?? 9100})` : data.conexion,
+      data.ipAddress
+        ? `${data.conexion} (${data.ipAddress}:${data.puerto ?? 9100})`
+        : data.conexion,
       cols,
     ),
     formatColumns('Ancho Papel:', `${anchoMm} mm (${cols} cols)`, cols),

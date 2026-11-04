@@ -133,32 +133,35 @@ export default function InventarioPage() {
   const [reporteData, setReporteData] = useState<ReporteInventarioCostosResponse | null>(null);
   const [loadingReporte, setLoadingReporte] = useState(false);
 
-  const loadInsumos = useCallback(async (filtroBajo = soloStockBajo) => {
-    setLoadingInsumos(true);
-    setErrorMsg('');
-    try {
-      const list = await api.inventario.insumos(filtroBajo);
-      setInsumos(list);
-      setLockedFeature(null);
-      const mapConteo: Record<number, string> = {};
-      for (const item of list) {
-        mapConteo[item.id] = formatCantidad(item.stockActual);
+  const loadInsumos = useCallback(
+    async (filtroBajo = soloStockBajo) => {
+      setLoadingInsumos(true);
+      setErrorMsg('');
+      try {
+        const list = await api.inventario.insumos(filtroBajo);
+        setInsumos(list);
+        setLockedFeature(null);
+        const mapConteo: Record<number, string> = {};
+        for (const item of list) {
+          mapConteo[item.id] = formatCantidad(item.stockActual);
+        }
+        setConteoValores(mapConteo);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 402 && err.code === 'FUNCION_NO_INCLUIDA') {
+          setLockedFeature({
+            locked: true,
+            message: err.message,
+            planRequerido: err.payload.planRequerido ?? 'PRO',
+          });
+        } else {
+          setErrorMsg(err instanceof Error ? err.message : 'Error al cargar insumos');
+        }
+      } finally {
+        setLoadingInsumos(false);
       }
-      setConteoValores(mapConteo);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 402 && err.code === 'FUNCION_NO_INCLUIDA') {
-        setLockedFeature({
-          locked: true,
-          message: err.message,
-          planRequerido: err.payload.planRequerido ?? 'PRO',
-        });
-      } else {
-        setErrorMsg(err instanceof Error ? err.message : 'Error al cargar insumos');
-      }
-    } finally {
-      setLoadingInsumos(false);
-    }
-  }, [soloStockBajo]);
+    },
+    [soloStockBajo],
+  );
 
   const loadProveedoresYCompras = useCallback(async () => {
     try {
@@ -566,11 +569,10 @@ export default function InventarioPage() {
         }}
       >
         <div>
-          <h1 style={{ fontSize: '1.375rem', fontWeight: 700 }}>
-            Inventario, Recetas y Costos
-          </h1>
+          <h1 style={{ fontSize: '1.375rem', fontWeight: 700 }}>Inventario, Recetas y Costos</h1>
           <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-            Control de existencias con Costo Promedio Ponderado (CPP), explosión de insumos y Food Cost
+            Control de existencias con Costo Promedio Ponderado (CPP), explosión de insumos y Food
+            Cost
           </p>
         </div>
       </div>
@@ -829,11 +831,7 @@ export default function InventarioPage() {
                         <tr
                           key={ins.id}
                           className={`border-b border-zinc-800/60 ${
-                            negativo
-                              ? 'bg-red-500/10'
-                              : ins.bajoStock
-                                ? 'bg-amber-500/10'
-                                : ''
+                            negativo ? 'bg-red-500/10' : ins.bajoStock ? 'bg-amber-500/10' : ''
                           }`}
                         >
                           <td className="py-2.5 px-3 font-medium flex items-center gap-2">
@@ -846,7 +844,8 @@ export default function InventarioPage() {
                             {ins.nombre}
                           </td>
                           <td className="py-2.5 px-3 capitalize">
-                            {formatUnidadHumana(ins.unidadMedida, ins.stockActual)} ({ins.unidadMedida})
+                            {formatUnidadHumana(ins.unidadMedida, ins.stockActual)} (
+                            {ins.unidadMedida})
                           </td>
                           <td
                             className={`py-2.5 px-3 font-semibold ${
@@ -927,9 +926,7 @@ export default function InventarioPage() {
                   className="input mt-1"
                   required
                   value={accionModal.cantidad}
-                  onChange={(e) =>
-                    setAccionModal({ ...accionModal, cantidad: e.target.value })
-                  }
+                  onChange={(e) => setAccionModal({ ...accionModal, cantidad: e.target.value })}
                 />
               </div>
               <div>
@@ -938,9 +935,7 @@ export default function InventarioPage() {
                   className="input mt-1"
                   required
                   value={accionModal.motivo}
-                  onChange={(e) =>
-                    setAccionModal({ ...accionModal, motivo: e.target.value })
-                  }
+                  onChange={(e) => setAccionModal({ ...accionModal, motivo: e.target.value })}
                 />
               </div>
               <div className="flex justify-end gap-2">
@@ -983,17 +978,13 @@ export default function InventarioPage() {
               className="input"
               placeholder="Contacto"
               value={nuevoProveedor.contacto}
-              onChange={(e) =>
-                setNuevoProveedor({ ...nuevoProveedor, contacto: e.target.value })
-              }
+              onChange={(e) => setNuevoProveedor({ ...nuevoProveedor, contacto: e.target.value })}
             />
             <input
               className="input"
               placeholder="Teléfono"
               value={nuevoProveedor.telefono}
-              onChange={(e) =>
-                setNuevoProveedor({ ...nuevoProveedor, telefono: e.target.value })
-              }
+              onChange={(e) => setNuevoProveedor({ ...nuevoProveedor, telefono: e.target.value })}
             />
             <button type="submit" className="btn btn-primary w-full text-xs">
               Guardar Proveedor
@@ -1031,9 +1022,7 @@ export default function InventarioPage() {
                 <select
                   className="input"
                   value={nuevaCompra.proveedorId}
-                  onChange={(e) =>
-                    setNuevaCompra({ ...nuevaCompra, proveedorId: e.target.value })
-                  }
+                  onChange={(e) => setNuevaCompra({ ...nuevaCompra, proveedorId: e.target.value })}
                 >
                   <option value="">Sin proveedor específico</option>
                   {proveedores.map((p) => (
@@ -1046,17 +1035,13 @@ export default function InventarioPage() {
                   className="input"
                   placeholder="Folio Factura / Remisión"
                   value={nuevaCompra.folioFactura}
-                  onChange={(e) =>
-                    setNuevaCompra({ ...nuevaCompra, folioFactura: e.target.value })
-                  }
+                  onChange={(e) => setNuevaCompra({ ...nuevaCompra, folioFactura: e.target.value })}
                 />
                 <input
                   className="input"
                   placeholder="Notas"
                   value={nuevaCompra.notas}
-                  onChange={(e) =>
-                    setNuevaCompra({ ...nuevaCompra, notas: e.target.value })
-                  }
+                  onChange={(e) => setNuevaCompra({ ...nuevaCompra, notas: e.target.value })}
                 />
               </div>
 
@@ -1121,7 +1106,9 @@ export default function InventarioPage() {
 
             {/* Historial de compras */}
             <div className="card p-5">
-              <h3 className="text-sm font-semibold mb-3">Historial de Compras ({compras.length})</h3>
+              <h3 className="text-sm font-semibold mb-3">
+                Historial de Compras ({compras.length})
+              </h3>
               <div className="space-y-2">
                 {compras.map((c) => (
                   <div
@@ -1151,11 +1138,14 @@ export default function InventarioPage() {
             <div>
               <h3 className="text-sm font-semibold">Conteo Físico de Inventario</h3>
               <p className="text-xs text-zinc-400">
-                Captura la existencia física real. El servidor generará movimientos AJUSTE auditados por la diferencia.
+                Captura la existencia física real. El servidor generará movimientos AJUSTE auditados
+                por la diferencia.
               </p>
               <p className="text-xs text-zinc-500 mt-1">
-                Estado: <strong className="text-emerald-300">Disponible</strong> · <strong className="text-amber-300">Stock bajo</strong> cuando
-                queda igual o menos que tu aviso configurable · <strong className="text-red-300">Agotado</strong> cuando llega a 0.
+                Estado: <strong className="text-emerald-300">Disponible</strong> ·{' '}
+                <strong className="text-amber-300">Stock bajo</strong> cuando queda igual o menos
+                que tu aviso configurable · <strong className="text-red-300">Agotado</strong> cuando
+                llega a 0.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -1208,10 +1198,19 @@ export default function InventarioPage() {
                         const minimo = Number(ins.stockMinimo);
                         const estado =
                           stock <= 0
-                            ? { txt: 'Agotado', cls: 'bg-red-500/15 text-red-300 border-red-500/30' }
+                            ? {
+                                txt: 'Agotado',
+                                cls: 'bg-red-500/15 text-red-300 border-red-500/30',
+                              }
                             : stock <= minimo
-                              ? { txt: 'Stock bajo', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' }
-                              : { txt: 'Disponible', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+                              ? {
+                                  txt: 'Stock bajo',
+                                  cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+                                }
+                              : {
+                                  txt: 'Disponible',
+                                  cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+                                };
                         return <span className={`badge ${estado.cls}`}>{estado.txt}</span>;
                       })()}
                     </td>
@@ -1259,11 +1258,7 @@ export default function InventarioPage() {
                     </td>
                     <td
                       className={`py-2 px-3 font-semibold ${
-                        diff < 0
-                          ? 'text-red-400'
-                          : diff > 0
-                            ? 'text-emerald-400'
-                            : 'text-zinc-500'
+                        diff < 0 ? 'text-red-400' : diff > 0 ? 'text-emerald-400' : 'text-zinc-500'
                       }`}
                     >
                       {diff > 0 ? `+${formatCantidad(diff)}` : formatCantidad(diff)}{' '}
@@ -1348,7 +1343,8 @@ export default function InventarioPage() {
               <div className="rounded-xl border border-dashed border-white/20 p-6 text-center space-y-3">
                 <p className="text-sm font-medium">Este platillo aún no tiene receta</p>
                 <p className="text-xs text-zinc-400">
-                  Agrega los insumos que lleva cada porción para calcular su costo y descontar el inventario al vender.
+                  Agrega los insumos que lleva cada porción para calcular su costo y descontar el
+                  inventario al vender.
                 </p>
                 <button
                   type="button"
@@ -1386,7 +1382,8 @@ export default function InventarioPage() {
                   >
                     {insumos.map((i) => (
                       <option key={i.id} value={i.id}>
-                        {i.nombre} ({formatUnidadHumana(i.unidadMedida)} · {formatCosto(i.costoPromedio)})
+                        {i.nombre} ({formatUnidadHumana(i.unidadMedida)} ·{' '}
+                        {formatCosto(i.costoPromedio)})
                       </option>
                     ))}
                   </select>
@@ -1412,9 +1409,7 @@ export default function InventarioPage() {
                   />
                   <button
                     type="button"
-                    onClick={() =>
-                      setRecetaDraft(recetaDraft.filter((_, i) => i !== idx))
-                    }
+                    onClick={() => setRecetaDraft(recetaDraft.filter((_, i) => i !== idx))}
                     className="col-span-1 text-red-400 hover:text-red-300 flex justify-center"
                   >
                     <Trash2 size={15} />
@@ -1429,9 +1424,7 @@ export default function InventarioPage() {
               onClick={handleGuardarReceta}
               className="btn btn-primary text-xs"
             >
-              {savingReceta
-                ? 'Calculando en servidor...'
-                : 'Guardar Receta y Recalcular Food Cost'}
+              {savingReceta ? 'Calculando en servidor...' : 'Guardar Receta y Recalcular Food Cost'}
             </button>
           </div>
         </div>
@@ -1456,11 +1449,7 @@ export default function InventarioPage() {
                 value={reporteHasta}
                 onChange={(e) => setReporteHasta(e.target.value)}
               />
-              <button
-                type="button"
-                onClick={loadReportes}
-                className="btn btn-primary text-xs"
-              >
+              <button type="button" onClick={loadReportes} className="btn btn-primary text-xs">
                 Consultar
               </button>
             </div>
@@ -1483,9 +1472,7 @@ export default function InventarioPage() {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="card p-4">
                   <div className="text-xs text-zinc-400">Valor Inventario</div>
-                  <div className="text-lg font-bold mt-1">
-                    ${reporteData.valorTotalInventario}
-                  </div>
+                  <div className="text-lg font-bold mt-1">${reporteData.valorTotalInventario}</div>
                 </div>
                 <div className="card p-4">
                   <div className="text-xs text-zinc-400">Ventas sin IVA</div>

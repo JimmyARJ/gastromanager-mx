@@ -213,7 +213,12 @@ export class AuthService {
       const fakeHash = '$2b$12$abcdefghijklmnopqrstuvwx01234567890123456789012345678';
       const isValid = await bcrypt.compare(dto.pin, user?.pinAcceso ?? fakeHash);
 
-      if (!user || !user.activo || user.deletedAt || (user.bloqueadoHasta && user.bloqueadoHasta > new Date())) {
+      if (
+        !user ||
+        !user.activo ||
+        user.deletedAt ||
+        (user.bloqueadoHasta && user.bloqueadoHasta > new Date())
+      ) {
         return { ok: false as const, blocked: false, userId: user?.id ?? null };
       }
 

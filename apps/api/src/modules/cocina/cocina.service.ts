@@ -31,7 +31,11 @@ export class CocinaService {
     });
   }
 
-  async updateEstadoDetalle(detalleId: bigint | string, nuevoEstadoRaw: string, personalId: number) {
+  async updateEstadoDetalle(
+    detalleId: bigint | string,
+    nuevoEstadoRaw: string,
+    personalId: number,
+  ) {
     const id = typeof detalleId === 'string' ? BigInt(detalleId) : detalleId;
     const upper = nuevoEstadoRaw.trim().toUpperCase();
     const nuevoEstado = upper === 'ENTREGADO' ? 'SERVIDO' : upper;

@@ -287,7 +287,9 @@ export default function ConfiguracionPage() {
       const msg = err instanceof Error ? err.message : 'No se pudo cerrar el turno';
       if (msg.includes('ORDENES_ABIERTAS')) {
         setForzarCierre(true);
-        toast.error('Hay órdenes abiertas en este turno. Puedes forzar el cierre con tu rol administrativo.');
+        toast.error(
+          'Hay órdenes abiertas en este turno. Puedes forzar el cierre con tu rol administrativo.',
+        );
       } else {
         toast.error(msg);
       }
@@ -391,10 +393,7 @@ export default function ConfiguracionPage() {
       toast.error('La contraseña debe tener al menos 8 caracteres');
       return;
     }
-    if (
-      nuevoPersonal.pin &&
-      (nuevoPersonal.pin.length < 4 || nuevoPersonal.pin.length > 6)
-    ) {
+    if (nuevoPersonal.pin && (nuevoPersonal.pin.length < 4 || nuevoPersonal.pin.length > 6)) {
       toast.error('El PIN debe tener entre 4 y 6 dígitos');
       return;
     }
@@ -481,7 +480,9 @@ export default function ConfiguracionPage() {
       return;
     }
 
-    const confirmar = window.confirm(`¿Estás seguro de que deseas dar de baja a "${nombre}" (@${username})?`);
+    const confirmar = window.confirm(
+      `¿Estás seguro de que deseas dar de baja a "${nombre}" (@${username})?`,
+    );
     if (!confirmar) return;
 
     try {
@@ -503,8 +504,7 @@ export default function ConfiguracionPage() {
         nombre: nuevaImpresora.nombre.trim(),
         tipo: nuevaImpresora.tipo,
         conexion: nuevaImpresora.conexion,
-        ipAddress:
-          nuevaImpresora.conexion === 'red' ? nuevaImpresora.ipAddress.trim() : undefined,
+        ipAddress: nuevaImpresora.conexion === 'red' ? nuevaImpresora.ipAddress.trim() : undefined,
         puerto:
           nuevaImpresora.conexion === 'red' ? Number(nuevaImpresora.puerto) || 9100 : undefined,
         usbDispositivo:
@@ -526,9 +526,7 @@ export default function ConfiguracionPage() {
   const handleToggleImpresoraActiva = async (imp: ImpresoraItem) => {
     try {
       await api.impresion.actualizarImpresora(imp.id, { activa: !imp.activa });
-      toast.success(
-        `Impresora "${imp.nombre}" ${!imp.activa ? 'activada' : 'desactivada'}`,
-      );
+      toast.success(`Impresora "${imp.nombre}" ${!imp.activa ? 'activada' : 'desactivada'}`);
       await cargarImpresoras();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Error al actualizar impresora');
@@ -548,9 +546,7 @@ export default function ConfiguracionPage() {
   const handlePruebaImpresora = async (imp: ImpresoraItem) => {
     try {
       await api.impresion.pruebaImpresora(imp.id);
-      toast.success(
-        `Página de prueba enviada a la cola de "${imp.nombre}" (${imp.anchoMm} mm)`,
-      );
+      toast.success(`Página de prueba enviada a la cola de "${imp.nombre}" (${imp.anchoMm} mm)`);
       await cargarImpresoras();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Error al encolar prueba de impresión');
@@ -748,14 +744,18 @@ export default function ConfiguracionPage() {
                       )}
                     </div>
 
-                    <button type="submit" className="btn btn-primary w-full py-2.5 text-sm font-semibold">
+                    <button
+                      type="submit"
+                      className="btn btn-primary w-full py-2.5 text-sm font-semibold"
+                    >
                       Cerrar Turno (Corte Z)
                     </button>
 
                     {forzarCierre && (
                       <div className="mt-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
                         <p className="text-xs text-amber-200">
-                          Hay órdenes abiertas en el restaurante. Si eres administrador o gerente, puedes forzar el cierre del turno.
+                          Hay órdenes abiertas en el restaurante. Si eres administrador o gerente,
+                          puedes forzar el cierre del turno.
                         </p>
                         <button
                           type="button"
@@ -804,7 +804,10 @@ export default function ConfiguracionPage() {
                       ))}
                     </div>
 
-                    <button type="submit" className="btn btn-primary w-full py-2.5 text-sm font-semibold">
+                    <button
+                      type="submit"
+                      className="btn btn-primary w-full py-2.5 text-sm font-semibold"
+                    >
                       Abrir Turno
                     </button>
                   </form>
@@ -1017,7 +1020,8 @@ export default function ConfiguracionPage() {
                       Agente Local de Impresión (PC de Caja Windows)
                     </h3>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      Recibe comandas y tickets desde la nube o por LAN e imprime por TCP 9100 o USB sin diálogo del navegador.
+                      Recibe comandas y tickets desde la nube o por LAN e imprime por TCP 9100 o USB
+                      sin diálogo del navegador.
                     </p>
                   </div>
 
@@ -1062,7 +1066,8 @@ export default function ConfiguracionPage() {
                             Código de un solo uso para &quot;{emparejamientoGenerado.nombre}&quot;:
                           </span>
                           <span className="text-[11px] text-zinc-400">
-                            Expira: {new Date(emparejamientoGenerado.expiraEn).toLocaleTimeString('es-MX')}
+                            Expira:{' '}
+                            {new Date(emparejamientoGenerado.expiraEn).toLocaleTimeString('es-MX')}
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1093,7 +1098,9 @@ export default function ConfiguracionPage() {
 
                 {agentes.length === 0 ? (
                   <div className="rounded-xl border border-white/5 bg-black/20 p-4 text-xs text-zinc-400">
-                    No hay agentes locales emparejados todavía. Si no hay agente activo, el sistema usará automáticamente la impresión de respaldo del navegador (<code>window.print()</code>).
+                    No hay agentes locales emparejados todavía. Si no hay agente activo, el sistema
+                    usará automáticamente la impresión de respaldo del navegador (
+                    <code>window.print()</code>).
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1305,7 +1312,11 @@ export default function ConfiguracionPage() {
                   </form>
                 )}
 
-                <div className={canConfigurePrinters ? 'lg:col-span-2 space-y-3' : 'lg:col-span-3 space-y-3'}>
+                <div
+                  className={
+                    canConfigurePrinters ? 'lg:col-span-2 space-y-3' : 'lg:col-span-3 space-y-3'
+                  }
+                >
                   <div className="card space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -1323,7 +1334,8 @@ export default function ConfiguracionPage() {
 
                     {impresoras.length === 0 ? (
                       <div className="rounded-xl border border-white/5 bg-black/20 p-8 text-center text-xs text-zinc-400">
-                        No hay impresoras configuradas en este restaurante. Registra una impresora de Cocina, Barra o Caja para activar el ruteo térmico.
+                        No hay impresoras configuradas en este restaurante. Registra una impresora
+                        de Cocina, Barra o Caja para activar el ruteo térmico.
                       </div>
                     ) : (
                       <div className="space-y-2.5">
@@ -1371,8 +1383,8 @@ export default function ConfiguracionPage() {
                                     <>
                                       <Wifi size={12} />
                                       <span>
-                                        {imp.conexion.toUpperCase()}: {imp.ipAddress || '127.0.0.1'}:
-                                        {imp.puerto ?? 9100}
+                                        {imp.conexion.toUpperCase()}: {imp.ipAddress || '127.0.0.1'}
+                                        :{imp.puerto ?? 9100}
                                       </span>
                                     </>
                                   )}
@@ -1421,7 +1433,8 @@ export default function ConfiguracionPage() {
                       Ruteo de Comandas por Estación (Categoría → Impresora)
                     </h3>
                     <p className="text-xs text-zinc-400">
-                      Cuando una orden tiene platillos de varias categorías (ej. Tacos y Bebidas), cada estación recibe únicamente sus renglones.
+                      Cuando una orden tiene platillos de varias categorías (ej. Tacos y Bebidas),
+                      cada estación recibe únicamente sus renglones.
                     </p>
                   </div>
 
@@ -1520,7 +1533,9 @@ export default function ConfiguracionPage() {
                                 </span>
                               )}
                             </td>
-                            <td className="py-2 pr-3">{job.impresora?.nombre ?? `#${job.impresoraId}`}</td>
+                            <td className="py-2 pr-3">
+                              {job.impresora?.nombre ?? `#${job.impresoraId}`}
+                            </td>
                             <td className="py-2 pr-3 font-mono text-[11px] text-zinc-400">
                               {job.referencia}
                             </td>
@@ -1566,7 +1581,8 @@ export default function ConfiguracionPage() {
                     Equipo y Personal
                   </h3>
                   <p className="text-xs text-zinc-400">
-                    Administra los accesos, roles y contraseñas de tus empleados ({personal.length} miembros).
+                    Administra los accesos, roles y contraseñas de tus empleados ({personal.length}{' '}
+                    miembros).
                   </p>
                 </div>
                 <button
@@ -1660,7 +1676,10 @@ export default function ConfiguracionPage() {
                         Contraseña * (mín. 8 caracteres)
                       </label>
                       <div className="relative">
-                        <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <Lock
+                          size={14}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
+                        />
                         <input
                           type="password"
                           required
@@ -1680,7 +1699,10 @@ export default function ConfiguracionPage() {
                         PIN de Comandero / Caja (opcional)
                       </label>
                       <div className="relative">
-                        <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <KeyRound
+                          size={14}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
+                        />
                         <input
                           type="password"
                           inputMode="numeric"
@@ -1726,7 +1748,8 @@ export default function ConfiguracionPage() {
                   <div className="flex items-center justify-between border-b border-white/10 pb-3">
                     <h4 className="text-sm font-bold text-white flex items-center gap-2">
                       <Pencil size={15} className="text-amber-400" />
-                      Modificar Personal: {editingPersonal.nombreCompleto} (@{editingPersonal.username})
+                      Modificar Personal: {editingPersonal.nombreCompleto} (@
+                      {editingPersonal.username})
                     </h4>
                     <button
                       type="button"
@@ -1818,7 +1841,10 @@ export default function ConfiguracionPage() {
                         Nueva Contraseña (opcional)
                       </label>
                       <div className="relative">
-                        <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <Lock
+                          size={14}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
+                        />
                         <input
                           type="password"
                           minLength={8}
@@ -1840,7 +1866,10 @@ export default function ConfiguracionPage() {
                         Nuevo PIN (opcional)
                       </label>
                       <div className="relative">
-                        <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <KeyRound
+                          size={14}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
+                        />
                         <input
                           type="password"
                           inputMode="numeric"
@@ -1905,7 +1934,13 @@ export default function ConfiguracionPage() {
                       const isSelf = user?.username === p.username;
                       return (
                         <tr key={p.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                          <td style={{ padding: '0.75rem 1rem', fontSize: '0.875rem', fontWeight: 500 }}>
+                          <td
+                            style={{
+                              padding: '0.75rem 1rem',
+                              fontSize: '0.875rem',
+                              fontWeight: 500,
+                            }}
+                          >
                             <div className="flex items-center gap-2">
                               <span>{p.nombreCompleto}</span>
                               {isSelf && (
@@ -1963,13 +1998,19 @@ export default function ConfiguracionPage() {
                               <button
                                 type="button"
                                 disabled={isSelf}
-                                onClick={() => void handleEliminarPersonal(p.id, p.nombreCompleto, p.username)}
+                                onClick={() =>
+                                  void handleEliminarPersonal(p.id, p.nombreCompleto, p.username)
+                                }
                                 className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                                   isSelf
                                     ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
                                     : 'bg-red-500/15 text-red-300 hover:bg-red-500/25 hover:text-red-200'
                                 }`}
-                                title={isSelf ? 'No puedes eliminar tu propia cuenta' : 'Dar de baja personal'}
+                                title={
+                                  isSelf
+                                    ? 'No puedes eliminar tu propia cuenta'
+                                    : 'Dar de baja personal'
+                                }
                               >
                                 <Trash2 size={12} />
                                 <span>Quitar</span>
@@ -2051,7 +2092,8 @@ export default function ConfiguracionPage() {
               {billingNotice === 'success' && (
                 <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-200 flex items-center justify-between">
                   <div>
-                    <strong>¡Suscripción confirmada!</strong> Estamos sincronizando el estado de tu cuenta con Stripe.
+                    <strong>¡Suscripción confirmada!</strong> Estamos sincronizando el estado de tu
+                    cuenta con Stripe.
                   </div>
                   <button
                     type="button"
@@ -2077,9 +2119,7 @@ export default function ConfiguracionPage() {
                         Plan Actual
                       </span>
                       <div className="mt-1 flex items-center gap-3">
-                        <h2 className="text-2xl font-bold text-foreground">
-                          Plan {billing.plan}
-                        </h2>
+                        <h2 className="text-2xl font-bold text-foreground">Plan {billing.plan}</h2>
                         <span className="rounded-full bg-indigo-500/20 px-3 py-0.5 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/30">
                           {billing.estadoEfectivo}
                         </span>
@@ -2163,7 +2203,9 @@ export default function ConfiguracionPage() {
                     <div
                       key={planItem.id}
                       className={`card flex flex-col justify-between gap-4 border ${
-                        isCurrent ? 'border-indigo-500/60 ring-1 ring-indigo-500/40' : 'border-white/10'
+                        isCurrent
+                          ? 'border-indigo-500/60 ring-1 ring-indigo-500/40'
+                          : 'border-white/10'
                       }`}
                     >
                       <div>
@@ -2215,7 +2257,9 @@ export default function ConfiguracionPage() {
                             />
                             <span
                               className={
-                                planItem.features.inventario ? '' : 'text-muted-foreground line-through'
+                                planItem.features.inventario
+                                  ? ''
+                                  : 'text-muted-foreground line-through'
                               }
                             >
                               Inventario, recetas y costo promedio
@@ -2280,15 +2324,7 @@ export default function ConfiguracionPage() {
   );
 }
 
-function UsageBar({
-  label,
-  actual,
-  maximo,
-}: {
-  label: string;
-  actual: number;
-  maximo: number;
-}) {
+function UsageBar({ label, actual, maximo }: { label: string; actual: number; maximo: number }) {
   const pct = maximo > 0 ? Math.min(100, Math.round((actual / maximo) * 100)) : 0;
   const nearLimit = pct >= 80;
   return (

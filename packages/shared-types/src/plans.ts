@@ -1,12 +1,7 @@
 export type PlanId = 'ESENCIAL' | 'PRO' | 'ENTERPRISE';
 export type BillingInterval = 'mensual' | 'anual';
 export type FeatureKey = 'inventario' | 'reportes_avanzados';
-export type TenantSubscriptionState =
-  | 'TRIALING'
-  | 'ACTIVE'
-  | 'PAST_DUE'
-  | 'SUSPENDED'
-  | 'CANCELED';
+export type TenantSubscriptionState = 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED' | 'CANCELED';
 
 export interface PlanLimits {
   maxUsuarios: number;
@@ -39,7 +34,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
   ESENCIAL: {
     id: 'ESENCIAL',
     nombre: 'Esencial',
-    descripcion: 'Operación completa de punto de venta, comandero, KDS y corte de caja para restaurantes pequeños.',
+    descripcion:
+      'Operación completa de punto de venta, comandero, KDS y corte de caja para restaurantes pequeños.',
     autoservicio: true,
     limites: {
       maxUsuarios: 5,
@@ -57,7 +53,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
   PRO: {
     id: 'PRO',
     nombre: 'Pro',
-    descripcion: 'Control total con inventario, recetas, costo promedio ponderado y reportes de food cost.',
+    descripcion:
+      'Control total con inventario, recetas, costo promedio ponderado y reportes de food cost.',
     autoservicio: true,
     limites: {
       maxUsuarios: 15,
@@ -75,7 +72,8 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
   ENTERPRISE: {
     id: 'ENTERPRISE',
     nombre: 'Enterprise',
-    descripcion: 'Operación a medida con soporte dedicado y límites extendidos. Contactar a ventas.',
+    descripcion:
+      'Operación a medida con soporte dedicado y límites extendidos. Contactar a ventas.',
     autoservicio: false,
     limites: {
       maxUsuarios: 999,

@@ -259,9 +259,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         }}
       >
         <OfflineStatusBar />
-        {canViewBilling && billingStatus && (
-          <SubscriptionBanner status={billingStatus} />
-        )}
+        {canViewBilling && billingStatus && <SubscriptionBanner status={billingStatus} />}
         <div style={{ flex: 1 }}>{children}</div>
       </main>
     </div>
@@ -300,7 +298,8 @@ function SubscriptionBanner({ status }: { status: BillingStatusResponse }) {
           <AlertTriangle size={15} className="text-amber-400 shrink-0" />
           <span>
             <strong>Pago pendiente (periodo de gracia):</strong> Tu operación sigue activa por{' '}
-            <strong>{status.diasRestantesGracia} días más</strong>. Actualiza tu método de pago para evitar suspensión.
+            <strong>{status.diasRestantesGracia} días más</strong>. Actualiza tu método de pago para
+            evitar suspensión.
           </span>
         </div>
         <Link
@@ -318,7 +317,8 @@ function SubscriptionBanner({ status }: { status: BillingStatusResponse }) {
       <div className="flex items-center gap-2">
         <ShieldAlert size={15} className="text-red-400 shrink-0" />
         <span>
-          <strong>Suscripción suspendida ({status.estadoEfectivo}):</strong> Puedes cobrar y cerrar cuentas abiertas o cerrar turno, pero no abrir nuevas órdenes hasta reactivar tu plan.
+          <strong>Suscripción suspendida ({status.estadoEfectivo}):</strong> Puedes cobrar y cerrar
+          cuentas abiertas o cerrar turno, pero no abrir nuevas órdenes hasta reactivar tu plan.
         </span>
       </div>
       <Link

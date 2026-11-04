@@ -110,10 +110,7 @@ export class InventarioController {
 
   @RequirePermissions('inventario:ajustar')
   @Post('conteo-fisico')
-  registrarConteoFisico(
-    @Body() dto: RegistrarConteoFisicoDto,
-    @Req() req: AuthenticatedRequest,
-  ) {
+  registrarConteoFisico(@Body() dto: RegistrarConteoFisicoDto, @Req() req: AuthenticatedRequest) {
     return this.inventarioService.registrarConteoFisico(dto, req.user.sub);
   }
 
@@ -166,10 +163,7 @@ export class InventarioController {
   ) {
     const csv = await this.inventarioService.exportarReporteCsv(desde, hasta);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="reporte-inventario-costos.csv"`,
-    );
+    res.setHeader('Content-Disposition', `attachment; filename="reporte-inventario-costos.csv"`);
     res.status(200).send(csv);
   }
 }

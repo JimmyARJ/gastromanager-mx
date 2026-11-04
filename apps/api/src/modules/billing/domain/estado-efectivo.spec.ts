@@ -2,8 +2,7 @@ import { estadoEfectivo, PLAN_CATALOG } from './estado-efectivo';
 
 describe('estadoEfectivo (función pura de dominio de suscripción)', () => {
   const baseDate = new Date('2026-10-20T12:00:00.000Z');
-  const addDays = (d: Date, days: number) =>
-    new Date(d.getTime() + days * 24 * 60 * 60 * 1000);
+  const addDays = (d: Date, days: number) => new Date(d.getTime() + days * 24 * 60 * 60 * 1000);
 
   it('1. Devuelve TRIALING con días restantes exactos mientras el trial de 14 días está vigente', () => {
     const trialEndsAt = addDays(baseDate, 10);

@@ -46,10 +46,7 @@ export interface BillingProvider {
     trialEndUnix?: number;
   }): Promise<{ url: string; sessionId: string }>;
 
-  createPortalSession(params: {
-    customerId: string;
-    returnUrl: string;
-  }): Promise<{ url: string }>;
+  createPortalSession(params: { customerId: string; returnUrl: string }): Promise<{ url: string }>;
 
   constructWebhookEvent(rawBody: Buffer, signature: string): BillingWebhookEvent;
 

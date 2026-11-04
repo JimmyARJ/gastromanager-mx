@@ -32,70 +32,72 @@ describe('ImpresionService & Matriz de Permisos (Paso 2)', () => {
         update: jest.fn().mockResolvedValue({}),
       },
       impresora: {
-        findMany: jest.fn().mockImplementation(
-          async (args?: { where?: { tenantId?: string; id?: { in?: number[] } } }) => {
-            const allPrinters = [
-              {
-                id: 10,
-                tenantId: tenantA,
-                nombre: 'Cocina Caliente',
-                tipo: 'cocina',
-                conexion: 'red',
-                ipAddress: '192.168.1.50',
-                puerto: 9100,
-                usbDispositivo: null,
-                anchoMm: 80,
-                esPredeterminada: true,
-                activa: true,
-              },
-              {
-                id: 11,
-                tenantId: tenantA,
-                nombre: 'Barra Bebidas',
-                tipo: 'barra',
-                conexion: 'red',
-                ipAddress: '192.168.1.51',
-                puerto: 9100,
-                usbDispositivo: null,
-                anchoMm: 58,
-                esPredeterminada: false,
-                activa: true,
-              },
-              {
-                id: 12,
-                tenantId: tenantA,
-                nombre: 'Caja Principal',
-                tipo: 'caja',
-                conexion: 'usb',
-                ipAddress: null,
-                puerto: 9100,
-                usbDispositivo: 'EPSON_TM_T20',
-                anchoMm: 80,
-                esPredeterminada: true,
-                activa: true,
-              },
-              {
-                id: 99,
-                tenantId: tenantB,
-                nombre: 'Impresora Otro Tenant',
-                tipo: 'cocina',
-                conexion: 'red',
-                ipAddress: '10.0.0.50',
-                puerto: 9100,
-                usbDispositivo: null,
-                anchoMm: 80,
-                esPredeterminada: true,
-                activa: true,
-              },
-            ];
+        findMany: jest
+          .fn()
+          .mockImplementation(
+            async (args?: { where?: { tenantId?: string; id?: { in?: number[] } } }) => {
+              const allPrinters = [
+                {
+                  id: 10,
+                  tenantId: tenantA,
+                  nombre: 'Cocina Caliente',
+                  tipo: 'cocina',
+                  conexion: 'red',
+                  ipAddress: '192.168.1.50',
+                  puerto: 9100,
+                  usbDispositivo: null,
+                  anchoMm: 80,
+                  esPredeterminada: true,
+                  activa: true,
+                },
+                {
+                  id: 11,
+                  tenantId: tenantA,
+                  nombre: 'Barra Bebidas',
+                  tipo: 'barra',
+                  conexion: 'red',
+                  ipAddress: '192.168.1.51',
+                  puerto: 9100,
+                  usbDispositivo: null,
+                  anchoMm: 58,
+                  esPredeterminada: false,
+                  activa: true,
+                },
+                {
+                  id: 12,
+                  tenantId: tenantA,
+                  nombre: 'Caja Principal',
+                  tipo: 'caja',
+                  conexion: 'usb',
+                  ipAddress: null,
+                  puerto: 9100,
+                  usbDispositivo: 'EPSON_TM_T20',
+                  anchoMm: 80,
+                  esPredeterminada: true,
+                  activa: true,
+                },
+                {
+                  id: 99,
+                  tenantId: tenantB,
+                  nombre: 'Impresora Otro Tenant',
+                  tipo: 'cocina',
+                  conexion: 'red',
+                  ipAddress: '10.0.0.50',
+                  puerto: 9100,
+                  usbDispositivo: null,
+                  anchoMm: 80,
+                  esPredeterminada: true,
+                  activa: true,
+                },
+              ];
 
-            const reqTenant = args?.where?.tenantId ?? activeTenantId;
-            const inIds = args?.where?.id?.in;
-            return allPrinters.filter(
-              (p) => p.tenantId === reqTenant && (!inIds || inIds.includes(p.id)),
-            );
-          },
-        ),
+              const reqTenant = args?.where?.tenantId ?? activeTenantId;
+              const inIds = args?.where?.id?.in;
+              return allPrinters.filter(
+                (p) => p.tenantId === reqTenant && (!inIds || inIds.includes(p.id)),
+              );
+            },
+          ),
       },
       categoria: {
         findMany: jest.fn().mockResolvedValue([]),
@@ -198,10 +200,12 @@ describe('ImpresionService & Matriz de Permisos (Paso 2)', () => {
     };
 
     const prismaMock = {
-      withTenant: jest.fn().mockImplementation(
-        async <T>(cb: (tx: typeof txMock, tenantId: string) => Promise<T>): Promise<T> =>
-          cb(txMock, activeTenantId),
-      ),
+      withTenant: jest
+        .fn()
+        .mockImplementation(
+          async <T>(cb: (tx: typeof txMock, tenantId: string) => Promise<T>): Promise<T> =>
+            cb(txMock, activeTenantId),
+        ),
     };
 
     const auditMock = {

@@ -254,4 +254,3 @@ export class HeartbeatAgenteDto {
   @Type(() => ImpresoraEstadoItemDto)
   impresoras?: ImpresoraEstadoItemDto[];
 }
-

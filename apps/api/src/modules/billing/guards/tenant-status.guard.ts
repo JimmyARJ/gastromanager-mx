@@ -1,4 +1,10 @@
-import { Injectable, CanActivate, ExecutionContext, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { FeatureKey, estadoEfectivo, resolvePlanDefinition } from '@gastromanager/shared-types';
 import { IS_PUBLIC_KEY } from '../../../common/decorators/public.decorator';

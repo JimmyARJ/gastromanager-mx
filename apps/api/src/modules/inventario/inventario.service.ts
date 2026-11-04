@@ -204,7 +204,8 @@ export class InventarioService {
       if (cols.length < 2) {
         errores.push({
           linea: lineNum,
-          mensaje: 'Formato inválido; se espera nombre,unidadMedida[,stockMinimo,costoUnitario,stockInicial]',
+          mensaje:
+            'Formato inválido; se espera nombre,unidadMedida[,stockMinimo,costoUnitario,stockInicial]',
         });
         continue;
       }
@@ -490,7 +491,9 @@ export class InventarioService {
             cantidad,
             stockResultante,
             costoUnitario: costoCompra,
-            motivo: dto.folioFactura ? `Compra factura ${dto.folioFactura}` : `Compra #${compra.id}`,
+            motivo: dto.folioFactura
+              ? `Compra factura ${dto.folioFactura}`
+              : `Compra #${compra.id}`,
             referenciaTipo: 'COMPRA',
             referenciaId: compra.id.toString(),
             referencia: `Compra #${compra.id}`,
@@ -1193,9 +1196,7 @@ export class InventarioService {
 
       for (const ins of insumos) {
         if (ins.stockActual.gt(ZERO)) {
-          valorTotalInventario = valorTotalInventario.add(
-            ins.stockActual.mul(ins.costoPromedio),
-          );
+          valorTotalInventario = valorTotalInventario.add(ins.stockActual.mul(ins.costoPromedio));
         }
         if (ins.stockActual.lte(ins.stockMinimo)) {
           insumosBajoMinimo.push({
@@ -1212,11 +1213,21 @@ export class InventarioService {
       // 2. Consumo y Mermas por insumo y por motivo en el rango
       const consumoPorInsumoMap = new Map<
         number,
-        { nombre: string; unidadMedida: string; cantidad: Prisma.Decimal; costoTotal: Prisma.Decimal }
+        {
+          nombre: string;
+          unidadMedida: string;
+          cantidad: Prisma.Decimal;
+          costoTotal: Prisma.Decimal;
+        }
       >();
       const mermasPorMotivoMap = new Map<
         string,
-        { motivo: string; insumoNombre: string; cantidad: Prisma.Decimal; costoTotal: Prisma.Decimal }
+        {
+          motivo: string;
+          insumoNombre: string;
+          cantidad: Prisma.Decimal;
+          costoTotal: Prisma.Decimal;
+        }
       >();
       const variacionesConteo: Array<{
         insumoId: number;

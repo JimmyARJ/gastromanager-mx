@@ -1,15 +1,15 @@
-name: CI Pipeline
+name: CI Pipeline — Calidad, Seguridad y E2E
 
 on:
   push:
-    branches: [ "main", "chore/sprint-0-production-foundation" ]
+    branches: [ "main", "feat/sprint-3-impresion-offline", "feat/sprint-h-hardening" ]
   pull_request:
     branches: [ "main" ]
 
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
-    
+
     services:
       postgres:
         image: postgres:16
@@ -28,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v3
@@ -43,28 +45,56 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Create database schema
+      - name: Verify UTF-8 without BOM
+        run: node scripts/check-bom.js
+
+      - name: Create database schema (Migrations)
         env:
           DATABASE_URL: "postgresql://postgres:app_password@localhost:5432/gastromanager_test?schema=public"
-        run: npx prisma db push --accept-data-loss
+        run: npx prisma migrate deploy --schema=prisma/schema.prisma
 
-      - name: Setup App Role
+      - name: Setup App Role (RLS enforced)
         env:
           DATABASE_URL: "postgresql://postgres:app_password@localhost:5432/gastromanager_test?schema=public"
         run: npx tsx scripts/db-setup-app-role.ts
 
-      - name: Lint
+      - name: Strict Typecheck & Lint across Monorepo
         run: pnpm lint
 
-      - name: Typecheck
-        run: pnpm typecheck || true # (Permitido fallar hasta limpiar el any)
+      - name: Unit Tests & Coverage Generation
+        env:
+          APP_DATABASE_URL: "postgresql://app_user:app_password@localhost:5432/gastromanager_test?schema=public"
+          JWT_SECRET: "ci-secret-key-with-at-least-64-characters-for-strict-validation-0001"
+        run: |
+          pnpm --filter @gastromanager/print test
+          pnpm --filter @gastromanager/print-agent test
+          pnpm --filter @gastromanager/api test -- --coverage --coverageReporters="json-summary" --coverageReporters="text-summary"
 
-      - name: E2E Tests
+      - name: Quality Gate (Prettier + ESLint Complexity Ratchet + >=80% Critical Coverage)
+        run: pnpm quality:gate
+
+      - name: Upload Quality & Coverage Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-and-coverage-reports
+          path: |
+            docs/hardening/artifacts/quality-metrics-before.json
+            docs/hardening/artifacts/quality-metrics-after.json
+            apps/api/src/coverage/coverage-summary.json
+
+      - name: E2E & RLS Meta-Tests
         env:
           DATABASE_URL: "postgresql://postgres:app_password@localhost:5432/gastromanager_test?schema=public"
           APP_DATABASE_URL: "postgresql://app_user:app_password@localhost:5432/gastromanager_test?schema=public"
-          JWT_SECRET: "ci-secret-key-123"
-        run: pnpm --filter api test:e2e
+          JWT_SECRET: "ci-secret-key-with-at-least-64-characters-for-strict-validation-0001"
+          STRIPE_SECRET_KEY: "sk_test_ci_mock_key"
+          STRIPE_WEBHOOK_SECRET: "whsec_ci_mock_secret"
+          STRIPE_PRICE_ESENCIAL_MENSUAL: "price_esencial_m"
+          STRIPE_PRICE_ESENCIAL_ANUAL: "price_esencial_a"
+          STRIPE_PRICE_PRO_MENSUAL: "price_pro_m"
+          STRIPE_PRICE_PRO_ANUAL: "price_pro_a"
+        run: pnpm --filter @gastromanager/api test:e2e
 
-      - name: Build
+      - name: Build Production Bundles
         run: pnpm build

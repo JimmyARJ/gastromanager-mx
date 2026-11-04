@@ -32,17 +32,23 @@ export class CreateInsumoDto {
 
   @IsOptional()
   @IsString()
-  @Matches(DECIMAL_POSITIVE_REGEX, { message: 'stockMinimo debe ser un decimal positivo con hasta 4 decimales' })
+  @Matches(DECIMAL_POSITIVE_REGEX, {
+    message: 'stockMinimo debe ser un decimal positivo con hasta 4 decimales',
+  })
   stockMinimo?: string;
 
   @IsOptional()
   @IsString()
-  @Matches(DECIMAL_POSITIVE_REGEX, { message: 'costoUnitario debe ser un decimal positivo con hasta 4 decimales' })
+  @Matches(DECIMAL_POSITIVE_REGEX, {
+    message: 'costoUnitario debe ser un decimal positivo con hasta 4 decimales',
+  })
   costoUnitario?: string;
 
   @IsOptional()
   @IsString()
-  @Matches(DECIMAL_POSITIVE_REGEX, { message: 'stockInicial debe ser un decimal positivo con hasta 4 decimales' })
+  @Matches(DECIMAL_POSITIVE_REGEX, {
+    message: 'stockInicial debe ser un decimal positivo con hasta 4 decimales',
+  })
   stockInicial?: string;
 }
 
@@ -143,11 +149,15 @@ export class CreateCompraItemDto {
   insumoId: number;
 
   @IsString()
-  @Matches(DECIMAL_POSITIVE_REGEX, { message: 'cantidad debe ser decimal positivo con hasta 4 decimales' })
+  @Matches(DECIMAL_POSITIVE_REGEX, {
+    message: 'cantidad debe ser decimal positivo con hasta 4 decimales',
+  })
   cantidad: string;
 
   @IsString()
-  @Matches(DECIMAL_POSITIVE_REGEX, { message: 'costoUnitario debe ser decimal positivo con hasta 4 decimales' })
+  @Matches(DECIMAL_POSITIVE_REGEX, {
+    message: 'costoUnitario debe ser decimal positivo con hasta 4 decimales',
+  })
   costoUnitario: string;
 }
 
@@ -238,7 +248,9 @@ export class RecetaIngredienteDto {
 
   @IsOptional()
   @IsString()
-  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'mermaEsperadaPct debe ser decimal positivo con hasta 2 decimales' })
+  @Matches(/^\d+(\.\d{1,2})?$/, {
+    message: 'mermaEsperadaPct debe ser decimal positivo con hasta 2 decimales',
+  })
   mermaEsperadaPct?: string;
 }
 

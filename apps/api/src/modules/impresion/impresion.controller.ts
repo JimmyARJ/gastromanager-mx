@@ -59,10 +59,7 @@ export class ImpresionController {
 
   @RequirePermissions('impresoras:configurar')
   @Delete('impresoras/:id')
-  deleteImpresora(
-    @Param('id', ParseIntPipe) id: number,
-    @Req() req: AuthenticatedRequest,
-  ) {
+  deleteImpresora(@Param('id', ParseIntPipe) id: number, @Req() req: AuthenticatedRequest) {
     return this.impresionService.deleteImpresora(id, req.user.sub);
   }
 
@@ -74,10 +71,7 @@ export class ImpresionController {
 
   @RequirePermissions('impresoras:configurar')
   @Put('ruteo')
-  updateRuteoEstaciones(
-    @Body() dto: UpdateRuteoEstacionesDto,
-    @Req() req: AuthenticatedRequest,
-  ) {
+  updateRuteoEstaciones(@Body() dto: UpdateRuteoEstacionesDto, @Req() req: AuthenticatedRequest) {
     return this.impresionService.updateRuteoEstaciones(dto, req.user.sub);
   }
 
@@ -99,10 +93,7 @@ export class ImpresionController {
   @AllowWhenSuspended()
   @RequirePermissions('ordenes:ver')
   @Post('jobs/ticket/:ordenId')
-  encolarTicket(
-    @Param('ordenId') ordenId: string,
-    @Req() req: AuthenticatedRequest,
-  ) {
+  encolarTicket(@Param('ordenId') ordenId: string, @Req() req: AuthenticatedRequest) {
     return this.impresionService.encolarTicketOrden(ordenId, req.user.sub, {
       esReimpresion: false,
     });
@@ -111,10 +102,7 @@ export class ImpresionController {
   @AllowWhenSuspended()
   @RequirePermissions('turnos:cerrar')
   @Post('jobs/corte/:turnoId')
-  encolarCorte(
-    @Param('turnoId', ParseIntPipe) turnoId: number,
-    @Req() req: AuthenticatedRequest,
-  ) {
+  encolarCorte(@Param('turnoId', ParseIntPipe) turnoId: number, @Req() req: AuthenticatedRequest) {
     return this.impresionService.encolarCorteTurno(turnoId, req.user.sub, {
       esReimpresion: false,
     });
@@ -156,10 +144,7 @@ export class ImpresionController {
   // Endpoints del Agente Local (autenticación por credencial hash SHA-256)
   // ──────────────────────────────────────────────────────────────────────────
 
-  private extractAgentCredential(
-    agentHeader?: string,
-    authHeader?: string,
-  ): string | undefined {
+  private extractAgentCredential(agentHeader?: string, authHeader?: string): string | undefined {
     if (agentHeader && agentHeader.trim()) {
       return agentHeader.trim();
     }

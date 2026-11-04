@@ -1,4 +1,13 @@
-import { IsString, IsInt, IsArray, ValidateNested, IsOptional, IsNumber, MaxLength, Min } from 'class-validator';
+import {
+  IsString,
+  IsInt,
+  IsArray,
+  ValidateNested,
+  IsOptional,
+  IsNumber,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class OpcionModificadorDto {

@@ -47,8 +47,7 @@ export default function DashboardPage() {
       const listas = (ticketsCocina || []).filter((t) =>
         t.detalles?.some(
           (d) =>
-            (d.estado?.toUpperCase() === 'LISTO' ||
-              d.estadoCocina?.toUpperCase() === 'LISTO') &&
+            (d.estado?.toUpperCase() === 'LISTO' || d.estadoCocina?.toUpperCase() === 'LISTO') &&
             d.estado?.toUpperCase() !== 'SERVIDO' &&
             d.estadoCocina?.toUpperCase() !== 'ENTREGADO',
         ),
@@ -105,9 +104,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {onboarding && onboarding.completadoPct < 100 && (
-        <OnboardingChecklist status={onboarding} />
-      )}
+      {onboarding && onboarding.completadoPct < 100 && <OnboardingChecklist status={onboarding} />}
 
       <div className="mb-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
@@ -149,11 +146,7 @@ export default function DashboardPage() {
             icon={<TrendingUp size={22} />}
             label="Ventas Netas Hoy"
             value={
-              loading
-                ? '-'
-                : stats?.reporteHoy
-                  ? formatMXN(stats.reporteHoy.ventasNetas)
-                  : 'Óptimo'
+              loading ? '-' : stats?.reporteHoy ? formatMXN(stats.reporteHoy.ventasNetas) : 'Óptimo'
             }
             color="text-green-400"
             bg="bg-green-400/10"
@@ -267,7 +260,8 @@ function OnboardingChecklist({ status }: { status: OnboardingStatusResponse }) {
               Checklist de Activación del Restaurante
             </h2>
             <p className="text-xs text-muted-foreground">
-              Completa estos pasos para operar tu primer servicio en vivo ({status.completadoPct}% completado)
+              Completa estos pasos para operar tu primer servicio en vivo ({status.completadoPct}%
+              completado)
             </p>
           </div>
         </div>

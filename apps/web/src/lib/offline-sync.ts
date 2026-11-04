@@ -28,9 +28,7 @@ export function calculateBackoffDelayMs(attempts: number): number {
  * Sincroniza la cola Outbox orden por orden (FIFO estricto por clientOrderUuid)
  * con reintentos exponenciales y ruteo de errores 409/422 a la bandeja del gerente.
  */
-export async function syncOutboxPendingMutations(
-  forceRetryAll = false,
-): Promise<SyncCycleSummary> {
+export async function syncOutboxPendingMutations(forceRetryAll = false): Promise<SyncCycleSummary> {
   if (isSyncRunning) {
     return {
       processed: 0,
@@ -174,9 +172,7 @@ export async function syncOutboxPendingMutations(
     }
 
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('offline:sync-completed', { detail: summary }),
-      );
+      window.dispatchEvent(new CustomEvent('offline:sync-completed', { detail: summary }));
     }
 
     return summary;

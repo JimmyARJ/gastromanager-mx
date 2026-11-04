@@ -390,9 +390,7 @@ export default function ComanderoPage() {
     }
     setItems((prev) => {
       // Si el último renglón de este mismo producto no tiene notas, incrementamos su cantidad
-      const existingIdx = prev.findIndex(
-        (i) => i.productoId === prod.id && i.notas.trim() === '',
-      );
+      const existingIdx = prev.findIndex((i) => i.productoId === prod.id && i.notas.trim() === '');
       if (existingIdx >= 0) {
         return prev.map((item, idx) =>
           idx === existingIdx ? { ...item, cantidad: item.cantidad + 1 } : item,
@@ -454,12 +452,9 @@ export default function ComanderoPage() {
     const cachedCatalog = await getOfflineCatalog();
     const catalogoVersion = cachedCatalog?.catalogoVersion ?? 1;
     const isExistingOffline =
-      ordenActiva &&
-      (ordenActiva.folio.startsWith('PROV-') || ordenActiva.id.includes('-'));
+      ordenActiva && (ordenActiva.folio.startsWith('PROV-') || ordenActiva.id.includes('-'));
 
-    const existingRecord = isExistingOffline
-      ? await getOfflineOrder(ordenActiva.id)
-      : null;
+    const existingRecord = isExistingOffline ? await getOfflineOrder(ordenActiva.id) : null;
 
     const clientOrderUuid = existingRecord?.clientOrderUuid ?? generateClientUuid();
     const folioProvisional =
@@ -542,8 +537,7 @@ export default function ComanderoPage() {
     try {
       const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
       const isAlreadyOfflineOrder =
-        ordenActiva &&
-        (ordenActiva.folio.startsWith('PROV-') || ordenActiva.id.includes('-'));
+        ordenActiva && (ordenActiva.folio.startsWith('PROV-') || ordenActiva.id.includes('-'));
 
       if (isOfflineNow || isAlreadyOfflineOrder) {
         const offlineResp = await guardarYEncolarOrdenOffline();
@@ -587,9 +581,7 @@ export default function ComanderoPage() {
         setOrdenActiva(offlineResp);
         setItems([]);
         await cargarMapa();
-        toast.warning(
-          `Red no disponible: Orden guardada en Modo Offline (${offlineResp.folio}).`,
-        );
+        toast.warning(`Red no disponible: Orden guardada en Modo Offline (${offlineResp.folio}).`);
       } catch (err2: unknown) {
         const msg = err2 instanceof Error ? err2.message : 'Error al enviar orden';
         toast.error(msg);
@@ -618,8 +610,7 @@ export default function ComanderoPage() {
   const handleCobrar = async (payload: CobroSubmitPayload) => {
     if (!ordenActiva) return;
     const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
-    const isOfflineOrder =
-      ordenActiva.folio.startsWith('PROV-') || ordenActiva.id.includes('-');
+    const isOfflineOrder = ordenActiva.folio.startsWith('PROV-') || ordenActiva.id.includes('-');
 
     if (isOfflineNow || isOfflineOrder) {
       if (payload.metodoPago !== 'efectivo') {
@@ -712,9 +703,7 @@ export default function ComanderoPage() {
   const handleImprimirTicket = async (orden: OrdenResponse, esReimpresion: boolean) => {
     setImprimiendoTicket(true);
     const mesaObj = mesas.find((m) => m.id === orden.mesaId);
-    const propinaTotalStr = formatDecimalSum(
-      (orden.pagos ?? []).map((p) => p.propina || '0'),
-    );
+    const propinaTotalStr = formatDecimalSum((orden.pagos ?? []).map((p) => p.propina || '0'));
     const propinaGreaterZero = new ExactDecimal(propinaTotalStr).greaterThan(0);
     const ticketData: TicketOrdenData = {
       id: orden.id,
@@ -750,7 +739,9 @@ export default function ComanderoPage() {
         toast.success(`Ticket (${orden.folio}) enviado a impresora de caja`);
       }
     } catch {
-      toast.info('Sin impresora térmica activa en caja; abriendo diálogo de impresión del navegador...');
+      toast.info(
+        'Sin impresora térmica activa en caja; abriendo diálogo de impresión del navegador...',
+      );
       setTimeout(() => {
         if (typeof window !== 'undefined') window.print();
       }, 150);
@@ -815,8 +806,7 @@ export default function ComanderoPage() {
                 }}
                 className="touch-action flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2 text-xs font-semibold text-indigo-300 hover:bg-indigo-500/20"
               >
-                <MapPin size={14} />
-                + Agregar Zona
+                <MapPin size={14} />+ Agregar Zona
               </button>
 
               <button
@@ -827,8 +817,7 @@ export default function ComanderoPage() {
                 }}
                 className="touch-action flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
               >
-                <Plus size={14} />
-                + Agregar Mesa
+                <Plus size={14} />+ Agregar Mesa
               </button>
 
               <button
@@ -883,7 +872,9 @@ export default function ComanderoPage() {
             {ordenesActivasLista.length === 0 ? (
               <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-12 text-center text-muted-foreground">
                 <ReceiptText size={48} className="mx-auto mb-3 opacity-20" />
-                <p className="text-base font-semibold text-foreground">No hay cuentas activas en este momento</p>
+                <p className="text-base font-semibold text-foreground">
+                  No hay cuentas activas en este momento
+                </p>
                 <p className="text-xs text-muted-foreground mt-1">
                   Abre una mesa en la pestaña de Mapa para comenzar a tomar pedidos.
                 </p>
@@ -924,7 +915,10 @@ export default function ComanderoPage() {
 
                         <div className="mt-3 max-h-48 overflow-y-auto divide-y divide-white/5 pr-1 space-y-1">
                           {ord.detalles.map((d) => (
-                            <div key={d.id} className="pt-1.5 text-xs flex justify-between items-start gap-2">
+                            <div
+                              key={d.id}
+                              className="pt-1.5 text-xs flex justify-between items-start gap-2"
+                            >
                               <div className="flex items-start gap-1.5">
                                 <span className="font-bold text-foreground">{d.cantidad}x</span>
                                 <div>
@@ -950,7 +944,9 @@ export default function ComanderoPage() {
                             {totalItemsCount} {totalItemsCount === 1 ? 'producto' : 'productos'}
                           </span>
                           <div className="text-right">
-                            <span className="text-[10px] text-muted-foreground uppercase block">Total a Cobrar</span>
+                            <span className="text-[10px] text-muted-foreground uppercase block">
+                              Total a Cobrar
+                            </span>
                             <span className="text-xl font-bold text-emerald-400 font-mono">
                               {formatMXN(ord.total)}
                             </span>
@@ -998,225 +994,224 @@ export default function ComanderoPage() {
           </div>
         ) : (
           <div>
-
-        {/* Panel rápido superior: Crear Nueva Zona */}
-        {showNuevaZona && (
-          <form
-            onSubmit={handleCrearZonaRapida}
-            className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-4"
-          >
-            <div className="flex-1 min-w-[200px]">
-              <label className="text-xs font-semibold text-indigo-200">
-                Nombre de la nueva zona (ej. Jardín, Terraza, Planta Alta)
-              </label>
-              <input
-                required
-                value={nombreNuevaZona}
-                onChange={(e) => setNombreNuevaZona(e.target.value)}
-                placeholder="Ej. Jardín"
-                className="input mt-1 bg-black/40 text-sm"
-              />
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setShowNuevaZona(false)}
-                className="btn btn-secondary text-xs"
+            {/* Panel rápido superior: Crear Nueva Zona */}
+            {showNuevaZona && (
+              <form
+                onSubmit={handleCrearZonaRapida}
+                className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-4"
               >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={guardandoMapa}
-                className="btn btn-primary text-xs"
-              >
-                {guardandoMapa ? 'Guardando...' : 'Guardar Zona'}
-              </button>
-            </div>
-          </form>
-        )}
+                <div className="flex-1 min-w-[200px]">
+                  <label className="text-xs font-semibold text-indigo-200">
+                    Nombre de la nueva zona (ej. Jardín, Terraza, Planta Alta)
+                  </label>
+                  <input
+                    required
+                    value={nombreNuevaZona}
+                    onChange={(e) => setNombreNuevaZona(e.target.value)}
+                    placeholder="Ej. Jardín"
+                    className="input mt-1 bg-black/40 text-sm"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowNuevaZona(false)}
+                    className="btn btn-secondary text-xs"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={guardandoMapa}
+                    className="btn btn-primary text-xs"
+                  >
+                    {guardandoMapa ? 'Guardando...' : 'Guardar Zona'}
+                  </button>
+                </div>
+              </form>
+            )}
 
-        {/* Panel rápido superior: Crear Nueva Mesa */}
-        {showNuevaMesa && (
-          <form
-            onSubmit={handleCrearMesaRapida}
-            className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4"
-          >
-            <div className="min-w-[160px]">
-              <label className="text-xs font-semibold text-emerald-200">Zona</label>
-              <select
-                value={nuevaMesaData.zonaId}
-                onChange={(e) =>
-                  setNuevaMesaData({ ...nuevaMesaData, zonaId: Number(e.target.value) })
-                }
-                className="input mt-1 bg-black/40 text-sm"
+            {/* Panel rápido superior: Crear Nueva Mesa */}
+            {showNuevaMesa && (
+              <form
+                onSubmit={handleCrearMesaRapida}
+                className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4"
               >
-                {zonasCatalogo.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {z.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="min-w-[140px]">
-              <label className="text-xs font-semibold text-emerald-200">
-                Clave / Número de Mesa
-              </label>
-              <input
-                required
-                value={nuevaMesaData.numeroMesa}
-                onChange={(e) =>
-                  setNuevaMesaData({ ...nuevaMesaData, numeroMesa: e.target.value })
-                }
-                placeholder="Ej. M-04 o T-04"
-                className="input mt-1 bg-black/40 text-sm"
-              />
-            </div>
-            <div className="w-28">
-              <label className="text-xs font-semibold text-emerald-200">Personas</label>
-              <input
-                type="number"
-                min="1"
-                max="30"
-                value={nuevaMesaData.capacidad}
-                onChange={(e) =>
-                  setNuevaMesaData({ ...nuevaMesaData, capacidad: e.target.value })
-                }
-                className="input mt-1 bg-black/40 text-sm"
-              />
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setShowNuevaMesa(false)}
-                className="btn btn-secondary text-xs"
+                <div className="min-w-[160px]">
+                  <label className="text-xs font-semibold text-emerald-200">Zona</label>
+                  <select
+                    value={nuevaMesaData.zonaId}
+                    onChange={(e) =>
+                      setNuevaMesaData({ ...nuevaMesaData, zonaId: Number(e.target.value) })
+                    }
+                    className="input mt-1 bg-black/40 text-sm"
+                  >
+                    {zonasCatalogo.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="min-w-[140px]">
+                  <label className="text-xs font-semibold text-emerald-200">
+                    Clave / Número de Mesa
+                  </label>
+                  <input
+                    required
+                    value={nuevaMesaData.numeroMesa}
+                    onChange={(e) =>
+                      setNuevaMesaData({ ...nuevaMesaData, numeroMesa: e.target.value })
+                    }
+                    placeholder="Ej. M-04 o T-04"
+                    className="input mt-1 bg-black/40 text-sm"
+                  />
+                </div>
+                <div className="w-28">
+                  <label className="text-xs font-semibold text-emerald-200">Personas</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="30"
+                    value={nuevaMesaData.capacidad}
+                    onChange={(e) =>
+                      setNuevaMesaData({ ...nuevaMesaData, capacidad: e.target.value })
+                    }
+                    className="input mt-1 bg-black/40 text-sm"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowNuevaMesa(false)}
+                    className="btn btn-secondary text-xs"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={guardandoMapa}
+                    className="btn btn-primary text-xs"
+                  >
+                    {guardandoMapa ? 'Guardando...' : 'Guardar Mesa'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {gruposZona.map((grupo) => (
+              <div
+                key={grupo.id || grupo.nombre}
+                className="mb-8 rounded-2xl border border-white/5 bg-white/[0.02] p-4 animate-in fade-in duration-300"
               >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={guardandoMapa}
-                className="btn btn-primary text-xs"
-              >
-                {guardandoMapa ? 'Guardando...' : 'Guardar Mesa'}
-              </button>
-            </div>
-          </form>
-        )}
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                      {grupo.nombre}
+                    </h2>
+                    <span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-muted-foreground">
+                      {grupo.mesas.length} {grupo.mesas.length === 1 ? 'mesa' : 'mesas'}
+                    </span>
+                  </div>
 
-        {gruposZona.map((grupo) => (
-          <div
-            key={grupo.id || grupo.nombre}
-            className="mb-8 rounded-2xl border border-white/5 bg-white/[0.02] p-4 animate-in fade-in duration-300"
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                  {grupo.nombre}
-                </h2>
-                <span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-muted-foreground">
-                  {grupo.mesas.length} {grupo.mesas.length === 1 ? 'mesa' : 'mesas'}
-                </span>
-              </div>
+                  {canConfigureMapa && (
+                    <div className="flex items-center gap-2">
+                      {grupo.id > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNuevaMesaData({
+                              numeroMesa: `${grupo.nombre.slice(0, 1).toUpperCase()}-0${grupo.mesas.length + 1}`,
+                              zonaId: grupo.id,
+                              capacidad: '4',
+                            });
+                            setShowNuevaMesa(true);
+                            setShowNuevaZona(false);
+                          }}
+                          className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-foreground hover:bg-white/10"
+                        >
+                          + Mesa en {grupo.nombre}
+                        </button>
+                      )}
 
-              {canConfigureMapa && (
-                <div className="flex items-center gap-2">
-                  {grupo.id > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNuevaMesaData({
-                          numeroMesa: `${grupo.nombre.slice(0, 1).toUpperCase()}-0${grupo.mesas.length + 1}`,
-                          zonaId: grupo.id,
-                          capacidad: '4',
-                        });
-                        setShowNuevaMesa(true);
-                        setShowNuevaZona(false);
-                      }}
-                      className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-foreground hover:bg-white/10"
-                    >
-                      + Mesa en {grupo.nombre}
-                    </button>
-                  )}
-
-                  {modoEdicionMapa && grupo.id > 0 && (
-                    <button
-                      type="button"
-                      disabled={guardandoMapa}
-                      onClick={() =>
-                        void handleEliminarZonaRapida({
-                          id: grupo.id,
-                          nombre: grupo.nombre,
-                        })
-                      }
-                      className="flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/15 px-2.5 py-1 text-xs font-semibold text-red-300 hover:bg-red-500/25"
-                    >
-                      <Trash2 size={13} />
-                      Quitar zona {grupo.nombre}
-                    </button>
+                      {modoEdicionMapa && grupo.id > 0 && (
+                        <button
+                          type="button"
+                          disabled={guardandoMapa}
+                          onClick={() =>
+                            void handleEliminarZonaRapida({
+                              id: grupo.id,
+                              nombre: grupo.nombre,
+                            })
+                          }
+                          className="flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/15 px-2.5 py-1 text-xs font-semibold text-red-300 hover:bg-red-500/25"
+                        >
+                          <Trash2 size={13} />
+                          Quitar zona {grupo.nombre}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-              {grupo.mesas.map((mesa) => {
-                const isAvailable = mesa.estado === 'disponible';
-                const isDirty = mesa.estado === 'sucia';
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                  {grupo.mesas.map((mesa) => {
+                    const isAvailable = mesa.estado === 'disponible';
+                    const isDirty = mesa.estado === 'sucia';
 
-                return (
-                  <div key={mesa.id} className="relative">
-                    <button
-                      type="button"
-                      onClick={() => void selectMesa(mesa)}
-                      className={cn(
-                        'touch-action group relative flex min-h-[100px] w-full flex-col items-center justify-center gap-1 rounded-2xl border p-4 transition-all hover:shadow-glass-sm',
-                        isAvailable
-                          ? 'border-green-500/20 bg-green-500/5 hover:bg-green-500/10'
-                          : isDirty
-                            ? 'border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20'
-                            : 'border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/15',
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          'text-2xl font-bold tracking-tight',
-                          isAvailable
-                            ? 'text-green-500'
-                            : isDirty
-                              ? 'text-amber-400'
-                              : 'text-blue-400',
+                    return (
+                      <div key={mesa.id} className="relative">
+                        <button
+                          type="button"
+                          onClick={() => void selectMesa(mesa)}
+                          className={cn(
+                            'touch-action group relative flex min-h-[100px] w-full flex-col items-center justify-center gap-1 rounded-2xl border p-4 transition-all hover:shadow-glass-sm',
+                            isAvailable
+                              ? 'border-green-500/20 bg-green-500/5 hover:bg-green-500/10'
+                              : isDirty
+                                ? 'border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20'
+                                : 'border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/15',
+                          )}
+                        >
+                          <div
+                            className={cn(
+                              'text-2xl font-bold tracking-tight',
+                              isAvailable
+                                ? 'text-green-500'
+                                : isDirty
+                                  ? 'text-amber-400'
+                                  : 'text-blue-400',
+                            )}
+                          >
+                            {mesa.numeroMesa}
+                          </div>
+                          <div className="text-xs font-medium capitalize text-muted-foreground flex items-center gap-1">
+                            {isDirty && <Sparkles size={12} />}
+                            {isDirty ? 'Limpiar mesa' : mesa.estado}
+                          </div>
+                          {mesa.capacidad && (
+                            <div className="text-[11px] text-muted-foreground/70">
+                              {mesa.capacidad} pers.
+                            </div>
+                          )}
+                        </button>
+
+                        {modoEdicionMapa && mesa.estado !== 'ocupada' && (
+                          <button
+                            type="button"
+                            title={`Eliminar mesa ${mesa.numeroMesa}`}
+                            onClick={() => void handleEliminarMesaRapida(mesa)}
+                            className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-white shadow-lg hover:bg-red-500"
+                          >
+                            <X size={14} />
+                          </button>
                         )}
-                      >
-                        {mesa.numeroMesa}
                       </div>
-                      <div className="text-xs font-medium capitalize text-muted-foreground flex items-center gap-1">
-                        {isDirty && <Sparkles size={12} />}
-                        {isDirty ? 'Limpiar mesa' : mesa.estado}
-                      </div>
-                      {mesa.capacidad && (
-                        <div className="text-[11px] text-muted-foreground/70">
-                          {mesa.capacidad} pers.
-                        </div>
-                      )}
-                    </button>
-
-                    {modoEdicionMapa && mesa.estado !== 'ocupada' && (
-                      <button
-                        type="button"
-                        title={`Eliminar mesa ${mesa.numeroMesa}`}
-                        onClick={() => void handleEliminarMesaRapida(mesa)}
-                        className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-white shadow-lg hover:bg-red-500"
-                      >
-                        <X size={14} />
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -1244,8 +1239,7 @@ export default function ComanderoPage() {
           </button>
           <div>
             <h2 className="text-sm font-semibold text-foreground">
-              Mesa {selectedMesa?.numeroMesa}{' '}
-              {ordenActiva ? `· ${ordenActiva.folio}` : ''}
+              Mesa {selectedMesa?.numeroMesa} {ordenActiva ? `· ${ordenActiva.folio}` : ''}
             </h2>
             <p className="text-xs text-muted-foreground">{selectedMesa?.zona?.nombre}</p>
           </div>

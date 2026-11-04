@@ -21,20 +21,12 @@
 // automáticamente cuando el módulo se inicia o se destruye.
 // Los usamos para conectar/desconectar la base de datos limpiamente.
 
-import {
-  Injectable,
-  Logger,
-  OnModuleInit,
-  OnModuleDestroy,
-} from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 
 @Injectable()
-export class PrismaService
-  extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
-{
+export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
 
   constructor(private readonly cls: ClsService) {
@@ -58,10 +50,7 @@ export class PrismaService
     // super() llama al constructor de PrismaClient.
     super({
       datasourceUrl: url,
-      log:
-        process.env.NODE_ENV === 'development'
-          ? ['query', 'warn', 'error']
-          : ['error'],
+      log: process.env.NODE_ENV === 'development' ? ['query', 'warn', 'error'] : ['error'],
     });
   }
 

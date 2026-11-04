@@ -39,9 +39,7 @@ export function resolverImpresoraDefaultCocina(
   );
   if (activas.length === 0) return null;
 
-  const predeterminadaCocina = activas.find(
-    (imp) => imp.esPredeterminada && imp.tipo === 'cocina',
-  );
+  const predeterminadaCocina = activas.find((imp) => imp.esPredeterminada && imp.tipo === 'cocina');
   if (predeterminadaCocina) return predeterminadaCocina;
 
   const predeterminadaCualquiera = activas.find((imp) => imp.esPredeterminada);
@@ -55,9 +53,7 @@ export function resolverImpresoraDefaultCocina(
   return [...activas].sort((a, b) => a.id - b.id)[0] ?? null;
 }
 
-export function resolverImpresoraCaja(
-  impresoras: ImpresoraEstacion[],
-): ImpresoraEstacion | null {
+export function resolverImpresoraCaja(impresoras: ImpresoraEstacion[]): ImpresoraEstacion | null {
   const activasCaja = impresoras.filter((imp) => imp.activa && imp.tipo === 'caja');
   if (activasCaja.length > 0) {
     return (
@@ -129,10 +125,7 @@ export interface ReferenciaJobParams {
   reimpresionToken?: string;
 }
 
-export function construirReferenciaJob(
-  tipo: TipoPrintJob,
-  params: ReferenciaJobParams,
-): string {
+export function construirReferenciaJob(tipo: TipoPrintJob, params: ReferenciaJobParams): string {
   const suffix =
     params.esReimpresion && params.reimpresionToken
       ? `:reimpresion:${params.reimpresionToken}`

@@ -1,8 +1,4 @@
-import {
-  calcularOrden,
-  PricingOrden,
-  verificarPrecioOfflineReproducible,
-} from './pricing';
+import { calcularOrden, PricingOrden, verificarPrecioOfflineReproducible } from './pricing';
 
 describe('Motor de Precios: calcularOrden (Funciones Puras)', () => {
   it('1. Calcula correctamente sin IVA (el IVA se suma al final)', () => {

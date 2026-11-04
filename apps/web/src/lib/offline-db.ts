@@ -72,11 +72,7 @@ export type OutboxMutationType =
   | 'CERRAR_ORDEN';
 
 export type OutboxMutationStatus =
-  | 'PENDING'
-  | 'SYNCING'
-  | 'SYNCED'
-  | 'CONFLICT'
-  | 'FAILED_PERMANENT';
+  'PENDING' | 'SYNCING' | 'SYNCED' | 'CONFLICT' | 'FAILED_PERMANENT';
 
 export interface OutboxMutationRecord {
   id: string;
@@ -145,7 +141,7 @@ export function generateClientUuid(): string {
     } else if (i === 14) {
       uuid += '4';
     } else if (i === 19) {
-      uuid += hex[(Math.floor(Math.random() * 4) + 8)];
+      uuid += hex[Math.floor(Math.random() * 4) + 8];
     } else {
       uuid += hex[Math.floor(Math.random() * 16)];
     }
@@ -302,9 +298,7 @@ export async function saveOfflineOrder(order: OfflineOrderRecord): Promise<Offli
   });
 }
 
-export async function getOfflineOrder(
-  clientOrderUuid: string,
-): Promise<OfflineOrderRecord | null> {
+export async function getOfflineOrder(clientOrderUuid: string): Promise<OfflineOrderRecord | null> {
   if (!hasIndexedDB()) {
     return memoryStore.orders.get(clientOrderUuid) ?? null;
   }

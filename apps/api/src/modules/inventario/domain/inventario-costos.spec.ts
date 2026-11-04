@@ -81,11 +81,7 @@ describe('Dominio de Inventario y Costos (Paso 5 y 6)', () => {
   describe('3. Recetas: merma esperada y Food Cost teórico', () => {
     it('Calcula cantidad efectiva = cantidadRequerida * (1 + mermaEsperadaPct / 100)', () => {
       // 0.1500 kg con 10% de merma esperada -> 0.1650 kg por unidad; por 3 unidades -> 0.4950 kg
-      const total = calcularConsumoEfectivoReceta(
-        new Decimal('0.1500'),
-        new Decimal('10.00'),
-        3,
-      );
+      const total = calcularConsumoEfectivoReceta(new Decimal('0.1500'), new Decimal('10.00'), 3);
       expect(total.toFixed(4)).toBe('0.4950');
     });
 

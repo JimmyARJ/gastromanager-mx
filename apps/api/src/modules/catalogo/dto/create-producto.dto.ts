@@ -1,4 +1,13 @@
-import { IsString, IsOptional, IsNumber, IsBoolean, IsArray, IsInt, MaxLength, Min } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsNumber,
+  IsBoolean,
+  IsArray,
+  IsInt,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class CreateProductoDto {
   @IsString()

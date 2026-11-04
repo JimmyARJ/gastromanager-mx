@@ -8,18 +8,9 @@ export interface TipConfig {
 
 export type EstadoMesa = 'disponible' | 'ocupada' | 'reservada' | 'sucia';
 export type EstatusOrden = 'abierta' | 'cerrada' | 'cancelada' | 'REQUIERE_REVISION';
-export type EstadoDetalleOrden =
-  | 'pendiente'
-  | 'preparando'
-  | 'listo'
-  | 'entregado'
-  | 'cancelado';
+export type EstadoDetalleOrden = 'pendiente' | 'preparando' | 'listo' | 'entregado' | 'cancelado';
 export type TipoOrden = 'dine_in' | 'to_go' | 'delivery';
-export type MetodoPago =
-  | 'efectivo'
-  | 'tarjeta_debito'
-  | 'tarjeta_credito'
-  | 'transferencia';
+export type MetodoPago = 'efectivo' | 'tarjeta_debito' | 'tarjeta_credito' | 'transferencia';
 export type Plan = 'trial' | 'starter' | 'pro' | 'enterprise' | 'ESENCIAL' | 'PRO' | 'ENTERPRISE';
 export type SubscriptionStatus =
   | 'active'

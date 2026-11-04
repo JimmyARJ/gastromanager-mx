@@ -1,0 +1,44 @@
+{
+  "stage": "BEFORE_PASO_3",
+  "capturedAt": "2026-11-04T14:16:00Z",
+  "staticAnalysis": {
+    "tool": "ESLint 9.39.5 + typescript-eslint 8.70.0",
+    "filesAnalyzed": 116,
+    "errors": 2,
+    "warnings": 125,
+    "breakdown": {
+      "complexityOver10": 54,
+      "maxDepthOver4": 6,
+      "maxLinesPerFunctionOver80": 58,
+      "maxParamsOver5": 3,
+      "noRequireImportsErrors": 2
+    },
+    "prettierCheck": {
+      "passed": false,
+      "unformattedFiles": 116
+    }
+  },
+  "coverage": {
+    "tool": "Jest 30.5.2 (apps/api)",
+    "global": {
+      "statementsPct": 49.56,
+      "branchesPct": 28.02,
+      "functionsPct": 30.27,
+      "linesPct": 49.0
+    },
+    "criticalModulesLinesPct": {
+      "src/modules/operaciones/domain/pricing.ts": 100.0,
+      "src/modules/auth/auth.service.ts": 0.0,
+      "src/modules/auth/auth.guard.ts": 24.39,
+      "src/modules/auth/guards/permissions.guard.ts": 0.0,
+      "src/prisma/prisma.service.ts": 16.0,
+      "src/modules/audit/audit.service.ts": 41.66,
+      "src/modules/billing/limits.service.ts": 100.0,
+      "src/modules/billing/domain/estado-efectivo.ts": 100.0,
+      "src/modules/billing/guards/tenant-status.guard.ts": 94.59,
+      "src/modules/inventario/domain/inventario-costos.ts": 97.67,
+      "src/modules/impresion/domain/ruteo-estaciones.ts": 74.07,
+      "src/common/config/env.validation.ts": 93.33
+    }
+  }
+}

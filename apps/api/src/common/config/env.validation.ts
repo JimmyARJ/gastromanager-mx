@@ -5,7 +5,9 @@ const stripeEnvSchema = z
     NODE_ENV: z.string().default('development'),
     STRIPE_SECRET_KEY: z.string().min(1, 'STRIPE_SECRET_KEY es obligatoria'),
     STRIPE_WEBHOOK_SECRET: z.string().min(1, 'STRIPE_WEBHOOK_SECRET es obligatoria'),
-    STRIPE_PRICE_ESENCIAL_MENSUAL: z.string().min(1, 'STRIPE_PRICE_ESENCIAL_MENSUAL es obligatoria'),
+    STRIPE_PRICE_ESENCIAL_MENSUAL: z
+      .string()
+      .min(1, 'STRIPE_PRICE_ESENCIAL_MENSUAL es obligatoria'),
     STRIPE_PRICE_ESENCIAL_ANUAL: z.string().min(1, 'STRIPE_PRICE_ESENCIAL_ANUAL es obligatoria'),
     STRIPE_PRICE_PRO_MENSUAL: z.string().min(1, 'STRIPE_PRICE_PRO_MENSUAL es obligatoria'),
     STRIPE_PRICE_PRO_ANUAL: z.string().min(1, 'STRIPE_PRICE_PRO_ANUAL es obligatoria'),
@@ -28,7 +30,10 @@ const stripeEnvSchema = z
           'CRITICAL: Prohibido usar STRIPE_SECRET_KEY de prueba (sk_test_) en entorno de producción.',
       });
     }
-    if (!env.STRIPE_SECRET_KEY.startsWith('sk_test_') && !env.STRIPE_SECRET_KEY.startsWith('sk_live_')) {
+    if (
+      !env.STRIPE_SECRET_KEY.startsWith('sk_test_') &&
+      !env.STRIPE_SECRET_KEY.startsWith('sk_live_')
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['STRIPE_SECRET_KEY'],

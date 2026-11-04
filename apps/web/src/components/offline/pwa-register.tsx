@@ -8,11 +8,9 @@ export function PwaRegister() {
       return;
     }
 
-    navigator.serviceWorker
-      .register('/sw.js', { scope: '/' })
-      .catch(() => {
-        // En desarrollo o navegador restringido no bloquea la aplicación
-      });
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+      // En desarrollo o navegador restringido no bloquea la aplicación
+    });
   }, []);
 
   return null;

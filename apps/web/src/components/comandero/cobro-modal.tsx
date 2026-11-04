@@ -135,7 +135,8 @@ export function CobroModal({
             <label className="block text-sm text-white/60 mb-2">Método de Pago</label>
             {isOffline && (
               <p className="mb-2 text-xs text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-lg px-3 py-1.5">
-                Modo Offline activo: únicamente se permite cobro en efectivo. Tarjeta y transferencia requieren conexión en línea.
+                Modo Offline activo: únicamente se permite cobro en efectivo. Tarjeta y
+                transferencia requieren conexión en línea.
               </p>
             )}
             <div className="grid grid-cols-3 gap-2">
