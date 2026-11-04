@@ -7,13 +7,13 @@ El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se 
 
 | Rol | Permisos Otorgados | Acceso UI Principal |
 |---|---|---|
-| **Admin** | `*` (Incluye `billing:ver`, `billing:gestionar`, `impresoras:*`, `imprimir:reimprimir` e inventario completo) | Dashboard, Configuración, Facturación, Inventario, Impresoras |
-| **Gerente** | `catalogo:*`, `ordenes:*`, `pagos:autorizar`, `mesas:*`, `personal:admin`, `reportes:ver`, `cocina:*`, `turnos:*`, `caja:movimientos`, `descuentos:autorizar`, `billing:ver`, `inventario:*`, `compras:registrar`, `recetas:editar`, `impresoras:ver`, `impresoras:configurar`, `imprimir:reimprimir` | Operación completa, configuración de impresoras/ruteo, reimpresión auditada y consulta de suscripción |
+| **Admin** | `*` (Incluye `billing:ver`, `billing:gestionar`, `impresoras:*`, `imprimir:reimprimir` e inventario completo) | Dashboard, Configuración, Facturación, Inventario, Impresoras, Bandeja Offline |
+| **Gerente** | `catalogo:*`, `ordenes:*`, `pagos:autorizar`, `mesas:*`, `personal:admin`, `reportes:ver`, `cocina:*`, `turnos:*`, `caja:movimientos`, `descuentos:autorizar`, `billing:ver`, `inventario:*`, `compras:registrar`, `recetas:editar`, `impresoras:ver`, `impresoras:configurar`, `imprimir:reimprimir` | Operación completa, configuración de impresoras/ruteo, reimpresión auditada, resolución de órdenes offline (`REQUIERE_REVISION`) y consulta de suscripción |
 | **Cajero** | `catalogo:ver`, `mesas:ver`, `pagos:autorizar`, `ordenes:ver`, `turnos:abrir`, `turnos:cerrar`, `caja:movimientos`, `impresoras:ver`, `imprimir:reimprimir` | Comandero, Caja, Impresión y Reimpresión de Tickets |
-| **Mesero** | `catalogo:ver`, `ordenes:crear`, `ordenes:ver`, `ordenes:enviar`, `mesas:ver`, `mesas:limpiar`, `impresoras:ver` | Comandero, Consulta de estado de impresoras |
+| **Mesero** | `catalogo:ver`, `ordenes:crear`, `ordenes:ver`, `ordenes:enviar`, `mesas:ver`, `mesas:limpiar`, `impresoras:ver` | Comandero (online y offline), Consulta de estado de impresoras |
 | **Cocinero / Bartender** | `ordenes:ver`, `cocina:ver`, `cocina:operar`, `inventario:merma` | KDS (Kitchen Display) y registro rápido de mermas |
 
-## Matriz Rol × Endpoint de Impresión (Sprint 3)
+## Matriz Rol × Endpoint de Impresión y Modo Offline (Sprint 3)
 
 | Endpoint | Permiso Requerido | Admin | Gerente | Cajero | Mesero | Cocinero |
 |---|---|:---:|:---:|:---:|:---:|:---:|
@@ -35,4 +35,6 @@ El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se 
 | `GET /impresion/agente/trabajo-pendiente` | `@Public()` + Token Agente SHA-256 | Dispositivo | Dispositivo | - | - | - |
 | `POST /impresion/agente/jobs/:jobId/ack` | `@Public()` + Token Agente SHA-256 | Dispositivo | Dispositivo | - | - | - |
 | `POST /impresion/agente/heartbeat` | `@Public()` + Token Agente SHA-256 | Dispositivo | Dispositivo | - | - | - |
-
+| `POST /operaciones/offline/sync` | `ordenes:crear` (`@AllowWhenSuspended()`) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| `GET /operaciones/offline/pendientes-revision` | `ordenes:ver` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `POST /operaciones/offline/ordenes/:id/resolver` | `descuentos:autorizar` (Auditado) | ✅ | ✅ | ❌ | ❌ | ❌ |
