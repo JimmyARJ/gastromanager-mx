@@ -1,9 +1,9 @@
 {
   "stage": "AFTER_PASO_3",
-  "verifiedAt": "2026-11-04T14:25:21.275Z",
+  "verifiedAt": "2026-11-04T14:39:17.039Z",
   "staticAnalysis": {
     "tool": "ESLint 9.39.5 + typescript-eslint 8.70.0 + Prettier 3.9.6",
-    "filesAnalyzed": 117,
+    "filesAnalyzed": 119,
     "errors": 0,
     "warnings": 129,
     "breakdown": {
@@ -27,10 +27,10 @@
   "coverage": {
     "tool": "Jest 30.5.2 (apps/api)",
     "global": {
-      "statementsPct": 63.89,
-      "branchesPct": 44,
-      "functionsPct": 48.55,
-      "linesPct": 63.59
+      "statementsPct": 65.09,
+      "branchesPct": 45.52,
+      "functionsPct": 49.76,
+      "linesPct": 64.81
     },
     "globalFloor": {
       "statements": 60,
@@ -41,7 +41,7 @@
     "criticalThresholdPct": 80,
     "criticalModulesLinesPct": {
       "src/modules/operaciones/domain/pricing.ts": 100,
-      "src/modules/auth/auth.service.ts": 88.98,
+      "src/modules/auth/auth.service.ts": 89.47,
       "src/modules/auth/auth.guard.ts": 100,
       "src/modules/auth/guards/permissions.guard.ts": 94.44,
       "src/prisma/prisma.service.ts": 100,
@@ -51,7 +51,8 @@
       "src/modules/billing/guards/tenant-status.guard.ts": 94.59,
       "src/modules/inventario/domain/inventario-costos.ts": 97.67,
       "src/modules/impresion/domain/ruteo-estaciones.ts": 86.79,
-      "src/common/config/env.validation.ts": 93.33
+      "src/common/config/env.validation.ts": 93.33,
+      "src/common/utils/log-redactor.ts": 100
     }
   }
 }

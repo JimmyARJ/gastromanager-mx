@@ -43,6 +43,7 @@ const CRITICAL_MODULES = [
   'src/modules/inventario/domain/inventario-costos.ts',
   'src/modules/impresion/domain/ruteo-estaciones.ts',
   'src/common/config/env.validation.ts',
+  'src/common/utils/log-redactor.ts',
 ];
 
 const GLOBAL_COVERAGE_FLOOR = {

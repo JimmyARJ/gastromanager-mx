@@ -48,6 +48,9 @@ jobs:
       - name: Verify UTF-8 without BOM
         run: node scripts/check-bom.js
 
+      - name: Scan Repository for Exposed Secrets
+        run: node scripts/scan-secrets.js
+
       - name: Create database schema (Migrations)
         env:
           DATABASE_URL: "postgresql://postgres:app_password@localhost:5432/gastromanager_test?schema=public"
