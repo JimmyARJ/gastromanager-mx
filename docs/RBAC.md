@@ -38,3 +38,8 @@ El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se 
 | `POST /operaciones/offline/sync` | `ordenes:crear` (`@AllowWhenSuspended()`) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | `GET /operaciones/offline/pendientes-revision` | `ordenes:ver` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `POST /operaciones/offline/ordenes/:id/resolver` | `descuentos:autorizar` (Auditado) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| `GET /legal/documentos-vigentes` | Público (`@Public`) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `GET /legal/estado` | `ordenes:ver` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `POST /legal/aceptar` | `ordenes:ver` (Auditado `ACEPTAR_TERMINOS`) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `GET /legal/historial` | `personal:admin` | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `POST /legal/versiones` | `personal:admin` (Auditado `NUEVA_VERSION_LEGAL`) | ✅ | ❌ | ❌ | ❌ | ❌ |

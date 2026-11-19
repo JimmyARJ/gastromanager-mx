@@ -1,4 +1,9 @@
-import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import * as jwt from 'jsonwebtoken';
 import { ConfigService } from '@nestjs/config';
@@ -116,7 +121,101 @@ export class AuthService {
     return { token: accessToken, refreshToken };
   }
 
+  private async crearAceptacionesIniciales(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    personalId: number,
+    docsVigentes: Array<{ id: number; tipo: string; version: string }>,
+  ) {
+    for (const doc of docsVigentes) {
+      await tx.aceptacionLegal.create({
+        data: {
+          tenantId,
+          personalId,
+          documentoId: doc.id,
+          tipo: doc.tipo,
+          version: doc.version,
+        },
+      });
+    }
+  }
+
+  private async inicializarTenantTransaccional(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    dto: RegisterTenantDto,
+    passwordHash: string,
+    docsVigentes: Array<{ id: number; tipo: string; version: string }>,
+  ) {
+    const now = new Date();
+    const trialEndsAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+    const graceUntil = new Date(trialEndsAt.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+    const tenant = await tx.tenant.create({
+      data: {
+        id: tenantId,
+        nombre: dto.nombreRestaurante,
+        slug: dto.slug,
+        plan: 'PRO',
+        maxMesas: 30,
+        maxPersonal: 15,
+        trialEndsAt,
+      },
+    });
+
+    await tx.subscription.create({
+      data: {
+        tenantId: tenant.id,
+        plan: 'PRO',
+        status: 'trialing',
+        estado: 'TRIALING',
+        trialEndsAt,
+        graceUntil,
+        periodStart: now,
+        periodEnd: trialEndsAt,
+        monthlyPrice: 0,
+      },
+    });
+
+    const rolesData = Object.entries(ROLES_DEFAULT).map(([nombre, permisos]) => ({
+      tenantId: tenant.id,
+      nombre,
+      permisos,
+      esSistema: true,
+    }));
+
+    await tx.role.createMany({ data: rolesData });
+    const adminRole = await tx.role.findFirst({
+      where: { tenantId: tenant.id, nombre: 'admin' },
+    });
+    if (!adminRole) {
+      throw new ConflictException('ROL_ADMIN_NO_CREADO');
+    }
+
+    const admin = await tx.personal.create({
+      data: {
+        tenantId: tenant.id,
+        nombreCompleto: dto.nombreCompleto,
+        username: dto.username,
+        passwordHash,
+        rolId: adminRole.id,
+        activo: true,
+      },
+    });
+
+    await this.crearAceptacionesIniciales(tx, tenant.id, admin.id, docsVigentes);
+    return { tenant, admin, rolNombre: adminRole.nombre };
+  }
+
   async register(dto: RegisterTenantDto) {
+    if (dto.aceptaTerminos === false) {
+      throw new BadRequestException({
+        code: 'ACEPTACION_LEGAL_REQUERIDA',
+        mensaje:
+          'Debes aceptar los Términos y Condiciones y el Aviso de Privacidad vigentes para registrar tu restaurante.',
+      });
+    }
+
     const checkSlug = await this.prisma.$queryRaw<TenantLookupRow[]>`
       SELECT id, activo FROM app_find_tenant_by_slug(${dto.slug})
     `;
@@ -126,66 +225,13 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
     const tenantId = randomUUID();
+    const docsVigentes = this.prisma.documentoLegal
+      ? await this.prisma.documentoLegal.findMany({ where: { vigente: true } })
+      : [];
 
-    const result = await this.prisma.runAsTenant(tenantId, async (tx) => {
-      const now = new Date();
-      const trialEndsAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
-      const graceUntil = new Date(trialEndsAt.getTime() + 7 * 24 * 60 * 60 * 1000);
-
-      const tenant = await tx.tenant.create({
-        data: {
-          id: tenantId,
-          nombre: dto.nombreRestaurante,
-          slug: dto.slug,
-          plan: 'PRO',
-          maxMesas: 30,
-          maxPersonal: 15,
-          trialEndsAt,
-        },
-      });
-
-      await tx.subscription.create({
-        data: {
-          tenantId: tenant.id,
-          plan: 'PRO',
-          status: 'trialing',
-          estado: 'TRIALING',
-          trialEndsAt,
-          graceUntil,
-          periodStart: now,
-          periodEnd: trialEndsAt,
-          monthlyPrice: 0,
-        },
-      });
-
-      const rolesData = Object.entries(ROLES_DEFAULT).map(([nombre, permisos]) => ({
-        tenantId: tenant.id,
-        nombre,
-        permisos,
-        esSistema: true,
-      }));
-
-      await tx.role.createMany({ data: rolesData });
-      const adminRole = await tx.role.findFirst({
-        where: { tenantId: tenant.id, nombre: 'admin' },
-      });
-      if (!adminRole) {
-        throw new ConflictException('ROL_ADMIN_NO_CREADO');
-      }
-
-      const admin = await tx.personal.create({
-        data: {
-          tenantId: tenant.id,
-          nombreCompleto: dto.nombreCompleto,
-          username: dto.username,
-          passwordHash,
-          rolId: adminRole.id,
-          activo: true,
-        },
-      });
-
-      return { tenant, admin, rolNombre: adminRole.nombre };
-    });
+    const result = await this.prisma.runAsTenant(tenantId, (tx) =>
+      this.inicializarTenantTransaccional(tx, tenantId, dto, passwordHash, docsVigentes),
+    );
 
     const tokens = await this.generateTokens({
       sub: result.admin.id,

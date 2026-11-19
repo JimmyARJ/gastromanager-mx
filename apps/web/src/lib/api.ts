@@ -1064,4 +1064,29 @@ export const api = {
         method: 'POST',
       }),
   },
+  legal: {
+    estado: () =>
+      request<{
+        requiereAceptacion: boolean;
+        vigentes: Array<{
+          id: number;
+          tipo: string;
+          version: string;
+          titulo: string;
+          resumen: string;
+        }>;
+        pendientes: Array<{
+          id: number;
+          tipo: string;
+          version: string;
+          titulo: string;
+          resumen: string;
+        }>;
+      }>('/legal/estado'),
+    aceptar: (documentos?: Array<{ tipo: string; version: string }>) =>
+      request<{ requiereAceptacion: boolean }>('/legal/aceptar', {
+        method: 'POST',
+        body: documentos ? { documentos } : {},
+      }),
+  },
 };

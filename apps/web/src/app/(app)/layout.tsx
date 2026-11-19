@@ -18,6 +18,7 @@ import {
   Package,
 } from 'lucide-react';
 import { OfflineStatusBar } from '@/components/offline/offline-status-bar';
+import { LegalAcceptanceModal } from '@/components/legal/legal-acceptance-modal';
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -259,6 +260,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         }}
       >
         <OfflineStatusBar />
+        <LegalAcceptanceModal />
         {canViewBilling && billingStatus && <SubscriptionBanner status={billingStatus} />}
         <div style={{ flex: 1 }}>{children}</div>
       </main>

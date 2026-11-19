@@ -15,7 +15,15 @@
 // NestJS responde: 400 Bad Request → "nombre must be longer than 2 characters"
 // Tu código NUNCA ve esa petición mala. Seguridad gratis.
 
-import { IsString, IsEmail, MinLength, MaxLength, Matches, IsOptional } from 'class-validator';
+import {
+  IsString,
+  IsEmail,
+  MinLength,
+  MaxLength,
+  Matches,
+  IsOptional,
+  IsBoolean,
+} from 'class-validator';
 
 export class RegisterTenantDto {
   // ─── Datos del restaurante ───
@@ -56,4 +64,8 @@ export class RegisterTenantDto {
   @IsOptional()
   @IsEmail({}, { message: 'El correo no es válido' })
   email?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  aceptaTerminos?: boolean;
 }

@@ -65,10 +65,11 @@ model Tenant {
   compras         Compra[]
   comprasDetalle  CompraDetalle[]
   movimientos     MovimientoInventario[]
-  auditLogs       AuditLog[]
-  refreshTokens   RefreshToken[]
-  cajaMovimientos CajaMovimiento[]
-  folioCounter    FolioCounter?
+  auditLogs           AuditLog[]
+  refreshTokens       RefreshToken[]
+  cajaMovimientos     CajaMovimiento[]
+  aceptacionesLegales AceptacionLegal[]
+  folioCounter        FolioCounter?
 
   @@map("tenants")
 }
@@ -157,6 +158,7 @@ model Personal {
   comprasRegistradas    Compra[]
   refreshTokens         RefreshToken[]
   cajaMovimientos       CajaMovimiento[]
+  aceptacionesLegales   AceptacionLegal[]
   intentosFallidos      Int                    @default(0) @map("intentos_fallidos")
   bloqueadoHasta        DateTime?              @map("bloqueado_hasta") @db.Timestamptz()
   tokenVersion          Int                    @default(1) @map("token_version")
@@ -809,4 +811,40 @@ model StripeEvent {
   procesadoEn DateTime @default(now()) @map("procesado_en") @db.Timestamptz()
 
   @@map("stripe_events")
+}
+
+model DocumentoLegal {
+  id               Int      @id @default(autoincrement())
+  tipo             String   @db.VarChar(20)
+  version          String   @db.VarChar(20)
+  titulo           String   @db.VarChar(150)
+  resumen          String   @db.Text
+  vigente          Boolean  @default(true)
+  fechaPublicacion DateTime @default(now()) @map("fecha_publicacion") @db.Timestamptz()
+
+  aceptaciones AceptacionLegal[]
+
+  @@unique([tipo, version])
+  @@index([tipo, vigente])
+  @@map("documentos_legales")
+}
+
+model AceptacionLegal {
+  id              BigInt   @id @default(autoincrement())
+  tenantId        String   @map("tenant_id") @db.Uuid
+  personalId      Int      @map("personal_id")
+  documentoId     Int      @map("documento_id")
+  tipo            String   @db.VarChar(20)
+  version         String   @db.VarChar(20)
+  ipAddress       String?  @map("ip_address") @db.VarChar(45)
+  userAgent       String?  @map("user_agent") @db.VarChar(255)
+  fechaAceptacion DateTime @default(now()) @map("fecha_aceptacion") @db.Timestamptz()
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id])
+  personal  Personal       @relation(fields: [personalId], references: [id])
+  documento DocumentoLegal @relation(fields: [documentoId], references: [id])
+
+  @@unique([tenantId, tipo, version])
+  @@index([tenantId, personalId])
+  @@map("aceptaciones_legales")
 }

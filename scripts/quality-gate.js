@@ -44,6 +44,7 @@ const CRITICAL_MODULES = [
   'src/modules/impresion/domain/ruteo-estaciones.ts',
   'src/common/config/env.validation.ts',
   'src/common/utils/log-redactor.ts',
+  'src/modules/legal/legal.service.ts',
 ];
 
 const GLOBAL_COVERAGE_FLOOR = {

@@ -14,10 +14,12 @@ import { HealthModule } from './modules/health/health.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { InventarioModule } from './modules/inventario/inventario.module';
 import { ImpresionModule } from './modules/impresion/impresion.module';
+import { LegalModule } from './modules/legal/legal.module';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
 import { TenantStatusGuard } from './modules/billing/guards/tenant-status.guard';
+import { LegalAcceptanceGuard } from './modules/legal/guards/legal-acceptance.guard';
 
 @Module({
   imports: [
@@ -36,6 +38,7 @@ import { TenantStatusGuard } from './modules/billing/guards/tenant-status.guard'
     CatalogoModule,
     InventarioModule,
     ImpresionModule,
+    LegalModule,
     OperacionesModule,
     ConfiguracionModule,
     CocinaModule,
@@ -46,6 +49,7 @@ import { TenantStatusGuard } from './modules/billing/guards/tenant-status.guard'
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
     { provide: APP_GUARD, useClass: TenantStatusGuard },
+    { provide: APP_GUARD, useClass: LegalAcceptanceGuard },
   ],
 })
 export class AppModule {
