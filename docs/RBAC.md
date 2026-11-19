@@ -62,3 +62,5 @@ El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se 
 | `GET /facturacion/publico/descarga/:downloadToken/:fmt` | Público (`@Public` + HMAC temporal 15m) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `GET /facturacion/global/conciliacion` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
 | `POST /facturacion/global/emitir` | `facturacion:emitir` (Auditado `EMITIR_CFDI_GLOBAL`) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `POST /facturacion/cfdis/:id/cancelar` | `facturacion:cancelar` (Auditado `CANCELAR_CFDI`) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| `GET /facturacion/cfdis/:id/estatus-sat` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |

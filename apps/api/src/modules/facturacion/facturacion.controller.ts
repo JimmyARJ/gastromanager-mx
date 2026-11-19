@@ -16,8 +16,9 @@ import { Public } from '../../common/decorators/public.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { AutofacturaService } from './autofactura.service';
+import { CfdiCancelacionService } from './cfdi-cancelacion.service';
 import { CfdiService } from './cfdi.service';
-import { EmitirCfdiOrdenDto, EmitirFacturaGlobalDto } from './dto/cfdi.dto';
+import { CancelarCfdiDto, EmitirCfdiOrdenDto, EmitirFacturaGlobalDto } from './dto/cfdi.dto';
 import { FacturaGlobalService } from './factura-global.service';
 import {
   ActualizarProductosFiscalesMasivoDto,
@@ -34,6 +35,7 @@ export class FacturacionController {
     private readonly cfdiService: CfdiService,
     private readonly autofacturaService: AutofacturaService,
     private readonly facturaGlobalService: FacturaGlobalService,
+    private readonly cancelacionService: CfdiCancelacionService,
   ) {}
 
   @Public()
@@ -146,6 +148,22 @@ export class FacturacionController {
   @Post('cfdis/:id/reintentar')
   reintentarCfdi(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.cfdiService.ejecutarTimbradoDeCfdi(req.user.tenantId, id, req.user.sub);
+  }
+
+  @RequirePermissions('facturacion:cancelar')
+  @Post('cfdis/:id/cancelar')
+  cancelarCfdi(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() dto: CancelarCfdiDto,
+  ) {
+    return this.cancelacionService.cancelarCfdi(req.user.tenantId, id, dto, req.user.sub);
+  }
+
+  @RequirePermissions('facturacion:ver')
+  @Get('cfdis/:id/estatus-sat')
+  estatusSat(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.cancelacionService.consultarEstatusSat(req.user.tenantId, id);
   }
 
   @RequirePermissions('facturacion:ver')

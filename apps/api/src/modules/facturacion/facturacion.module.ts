@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AutofacturaController } from './autofactura.controller';
 import { AutofacturaService } from './autofactura.service';
+import { CfdiCancelacionService } from './cfdi-cancelacion.service';
 import { CfdiService } from './cfdi.service';
 import { EmisorFiscalService } from './emisor-fiscal.service';
 import { FacturaGlobalService } from './factura-global.service';
@@ -20,12 +21,14 @@ import { FISCAL_PROVIDER } from './providers/fiscal-provider.interface';
     CfdiService,
     AutofacturaService,
     FacturaGlobalService,
+    CfdiCancelacionService,
   ],
   exports: [
     EmisorFiscalService,
     CfdiService,
     AutofacturaService,
     FacturaGlobalService,
+    CfdiCancelacionService,
     FISCAL_PROVIDER,
     FakeFiscalProvider,
   ],
