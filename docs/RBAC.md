@@ -60,3 +60,5 @@ El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se 
 | `GET /facturacion/publico/autofactura/:token` | Público (`@Public` + HMAC + Rate Limit) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `POST /facturacion/publico/autofactura/:token/emitir` | Público (`@Public` + HMAC + Rate Limit) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `GET /facturacion/publico/descarga/:downloadToken/:fmt` | Público (`@Public` + HMAC temporal 15m) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `GET /facturacion/global/conciliacion` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `POST /facturacion/global/emitir` | `facturacion:emitir` (Auditado `EMITIR_CFDI_GLOBAL`) | ✅ | ✅ | ✅ | ✅ | ❌ |

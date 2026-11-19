@@ -1,9 +1,9 @@
 {
   "stage": "AFTER_PASO_3",
-  "verifiedAt": "2026-11-19T15:11:10.557Z",
+  "verifiedAt": "2026-11-19T15:15:59.579Z",
   "staticAnalysis": {
     "tool": "ESLint 9.39.5 + typescript-eslint 8.70.0 + Prettier 3.9.6",
-    "filesAnalyzed": 144,
+    "filesAnalyzed": 146,
     "errors": 0,
     "warnings": 130,
     "breakdown": {
@@ -27,10 +27,10 @@
   "coverage": {
     "tool": "Jest 30.5.2 (apps/api)",
     "global": {
-      "statementsPct": 65.78,
-      "branchesPct": 43.94,
-      "functionsPct": 56.61,
-      "linesPct": 65.53
+      "statementsPct": 66.11,
+      "branchesPct": 44.26,
+      "functionsPct": 57.27,
+      "linesPct": 65.83
     },
     "globalFloor": {
       "statements": 60,

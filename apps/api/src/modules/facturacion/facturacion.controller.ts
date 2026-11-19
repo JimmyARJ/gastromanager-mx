@@ -17,7 +17,8 @@ import { RequirePermissions } from '../../common/decorators/require-permissions.
 import { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { AutofacturaService } from './autofactura.service';
 import { CfdiService } from './cfdi.service';
-import { EmitirCfdiOrdenDto } from './dto/cfdi.dto';
+import { EmitirCfdiOrdenDto, EmitirFacturaGlobalDto } from './dto/cfdi.dto';
+import { FacturaGlobalService } from './factura-global.service';
 import {
   ActualizarProductosFiscalesMasivoDto,
   CargarCsdDto,
@@ -32,6 +33,7 @@ export class FacturacionController {
     private readonly emisorService: EmisorFiscalService,
     private readonly cfdiService: CfdiService,
     private readonly autofacturaService: AutofacturaService,
+    private readonly facturaGlobalService: FacturaGlobalService,
   ) {}
 
   @Public()
@@ -105,6 +107,22 @@ export class FacturacionController {
       });
     }
     return this.cfdiService.emitirParaOrden(req.user.tenantId, BigInt(ordenId), dto, req.user.sub);
+  }
+
+  @RequirePermissions('facturacion:ver')
+  @Get('global/conciliacion')
+  conciliarGlobal(
+    @Req() req: AuthenticatedRequest,
+    @Query('fechaInicio') fechaInicio: string,
+    @Query('fechaFin') fechaFin: string,
+  ) {
+    return this.facturaGlobalService.conciliarPeriodo(req.user.tenantId, fechaInicio, fechaFin);
+  }
+
+  @RequirePermissions('facturacion:emitir')
+  @Post('global/emitir')
+  emitirGlobal(@Req() req: AuthenticatedRequest, @Body() dto: EmitirFacturaGlobalDto) {
+    return this.facturaGlobalService.emitirFacturaGlobal(req.user.tenantId, dto, req.user.sub);
   }
 
   @RequirePermissions('facturacion:ver')
