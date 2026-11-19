@@ -56,3 +56,7 @@ El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se 
 | `POST /facturacion/cfdis/:id/reintentar` | `facturacion:emitir` | ✅ | ✅ | ✅ | ✅ | ❌ |
 | `GET /facturacion/cfdis/:id/xml` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
 | `GET /facturacion/cfdis/:id/pdf` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `GET /facturacion/ordenes/:ordenId/qr-token` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `GET /facturacion/publico/autofactura/:token` | Público (`@Public` + HMAC + Rate Limit) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `POST /facturacion/publico/autofactura/:token/emitir` | Público (`@Public` + HMAC + Rate Limit) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `GET /facturacion/publico/descarga/:downloadToken/:fmt` | Público (`@Public` + HMAC temporal 15m) | ✅ | ✅ | ✅ | ✅ | ✅ |

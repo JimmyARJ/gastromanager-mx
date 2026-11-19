@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { AutofacturaController } from './autofactura.controller';
+import { AutofacturaService } from './autofactura.service';
 import { CfdiService } from './cfdi.service';
 import { EmisorFiscalService } from './emisor-fiscal.service';
 import { FacturacionController } from './facturacion.controller';
@@ -6,7 +8,7 @@ import { FakeFiscalProvider } from './providers/fake-fiscal.provider';
 import { FISCAL_PROVIDER } from './providers/fiscal-provider.interface';
 
 @Module({
-  controllers: [FacturacionController],
+  controllers: [FacturacionController, AutofacturaController],
   providers: [
     FakeFiscalProvider,
     {
@@ -15,7 +17,14 @@ import { FISCAL_PROVIDER } from './providers/fiscal-provider.interface';
     },
     EmisorFiscalService,
     CfdiService,
+    AutofacturaService,
   ],
-  exports: [EmisorFiscalService, CfdiService, FISCAL_PROVIDER, FakeFiscalProvider],
+  exports: [
+    EmisorFiscalService,
+    CfdiService,
+    AutofacturaService,
+    FISCAL_PROVIDER,
+    FakeFiscalProvider,
+  ],
 })
 export class FacturacionModule {}

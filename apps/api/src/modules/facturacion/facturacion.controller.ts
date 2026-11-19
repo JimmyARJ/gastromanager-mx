@@ -15,6 +15,7 @@ import { Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
+import { AutofacturaService } from './autofactura.service';
 import { CfdiService } from './cfdi.service';
 import { EmitirCfdiOrdenDto } from './dto/cfdi.dto';
 import {
@@ -30,6 +31,7 @@ export class FacturacionController {
   constructor(
     private readonly emisorService: EmisorFiscalService,
     private readonly cfdiService: CfdiService,
+    private readonly autofacturaService: AutofacturaService,
   ) {}
 
   @Public()
@@ -75,6 +77,18 @@ export class FacturacionController {
   @Post('clientes')
   guardarCliente(@Body() dto: UpsertClienteFacturacionDto) {
     return this.emisorService.guardarClienteFrecuente(dto);
+  }
+
+  @RequirePermissions('facturacion:ver')
+  @Get('ordenes/:ordenId/qr-token')
+  generarQrOrden(@Req() req: AuthenticatedRequest, @Param('ordenId') ordenId: string) {
+    if (!/^\d+$/.test(ordenId)) {
+      throw new BadRequestException({
+        code: 'ORDEN_ID_INVALIDO',
+        mensaje: 'ID de orden inválido.',
+      });
+    }
+    return this.autofacturaService.generarQrParaOrden(req.user.tenantId, BigInt(ordenId));
   }
 
   @RequirePermissions('facturacion:emitir')

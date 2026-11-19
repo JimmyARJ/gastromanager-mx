@@ -10,6 +10,7 @@ import { createHash, randomBytes, randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { signAutofacturaToken } from '../facturacion/domain/autofactura-token';
 import {
   CreateImpresoraDto,
   UpdateImpresoraDto,
@@ -495,7 +496,10 @@ export class ImpresionService {
         impuestos: orden.impuestos.toFixed(2),
         propina: propinaTotal.toFixed(2),
         total: orden.total.toFixed(2),
-        qrFacturacionUrl: `https://facturacion.gastromanager.mx/${tenant?.slug ?? 'restaurante'}/${orden.folio}`,
+        qrFacturacionUrl: `${(process.env.APP_WEB_URL || 'http://localhost:3000').replace(/\/$/, '')}/autofactura/${signAutofacturaToken(
+          { tenantId, ordenId: orden.id },
+          process.env.FISCAL_QR_HMAC_SECRET || process.env.JWT_SECRET || 'dev-qr-secret',
+        )}`,
         items: orden.detalles.map((d) => ({
           cantidad: d.cantidad,
           nombre: d.producto.nombre,

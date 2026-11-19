@@ -47,6 +47,7 @@ const CRITICAL_MODULES = [
   'src/modules/legal/legal.service.ts',
   'src/modules/facturacion/domain/csd-vault.ts',
   'src/modules/facturacion/domain/cfdi-builder.ts',
+  'src/modules/facturacion/domain/autofactura-token.ts',
 ];
 
 const GLOBAL_COVERAGE_FLOOR = {
