@@ -51,7 +51,11 @@ export class FacturaGlobalService {
     const { inicio, fin } = this.parseRange(fechaInicioIso, fechaFinIso);
     const ordenes = await this.prisma.runAsTenant(tenantId, (tx) =>
       tx.orden.findMany({
-        where: { tenantId, estatus: 'pagada', fechaCierre: { gte: inicio, lte: fin } },
+        where: {
+          tenantId,
+          estatus: { in: ['cerrada', 'pagada'] },
+          fechaCierre: { gte: inicio, lte: fin },
+        },
         include: {
           cfdis: {
             where: {
@@ -128,7 +132,11 @@ export class FacturaGlobalService {
       select: { ivaTasa: true },
     });
     const candidatas = await tx.orden.findMany({
-      where: { tenantId, estatus: 'pagada', fechaCierre: { gte: range.inicio, lte: range.fin } },
+      where: {
+        tenantId,
+        estatus: { in: ['cerrada', 'pagada'] },
+        fechaCierre: { gte: range.inicio, lte: range.fin },
+      },
       include: {
         pagos: true,
         cfdis: {

@@ -64,3 +64,4 @@ El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se 
 | `POST /facturacion/global/emitir` | `facturacion:emitir` (Auditado `EMITIR_CFDI_GLOBAL`) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | `POST /facturacion/cfdis/:id/cancelar` | `facturacion:cancelar` (Auditado `CANCELAR_CFDI`) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | `GET /facturacion/cfdis/:id/estatus-sat` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `GET /facturacion/exportacion/mensual` | `facturacion:ver` (Auditado `EXPORTAR_CFDI_ZIP`) | ✅ | ✅ | ✅ | ✅ | ❌ |

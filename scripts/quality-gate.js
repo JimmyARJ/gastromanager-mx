@@ -48,6 +48,7 @@ const CRITICAL_MODULES = [
   'src/modules/facturacion/domain/csd-vault.ts',
   'src/modules/facturacion/domain/cfdi-builder.ts',
   'src/modules/facturacion/domain/autofactura-token.ts',
+  'src/modules/facturacion/domain/zip-builder.ts',
 ];
 
 const GLOBAL_COVERAGE_FLOOR = {
@@ -177,7 +178,9 @@ async function runStaticAnalysis() {
 }
 
 function verifyCoverageRatchet() {
-  console.log('[QualityGate] 3/3 Verificando cobertura (>= 80% en módulos críticos + Ratchet global)...');
+  console.log(
+    '[QualityGate] 3/3 Verificando cobertura (>= 80% en módulos críticos + Ratchet global)...',
+  );
   if (!fs.existsSync(API_COVERAGE_SUMMARY)) {
     throw new Error(
       `No se encontró ${API_COVERAGE_SUMMARY}. Ejecuta primero jest --coverage en apps/api.`,
@@ -207,9 +210,7 @@ function verifyCoverageRatchet() {
 
   const criticalResults = {};
   for (const modSuffix of CRITICAL_MODULES) {
-    const matchEntry = Array.from(normalizedMap.entries()).find(([k]) =>
-      k.endsWith(modSuffix),
-    );
+    const matchEntry = Array.from(normalizedMap.entries()).find(([k]) => k.endsWith(modSuffix));
     if (!matchEntry) {
       throw new Error(`Módulo crítico no encontrado en reporte de cobertura: ${modSuffix}`);
     }

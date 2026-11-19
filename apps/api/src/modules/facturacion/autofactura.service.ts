@@ -164,7 +164,7 @@ export class AutofacturaService {
 
       let estadoTicket: 'DISPONIBLE' | 'EN_FACTURA_GLOBAL' | 'FUERA_DE_PLAZO' | 'NO_PAGADA' =
         'DISPONIBLE';
-      if (orden.estatus !== 'pagada') estadoTicket = 'NO_PAGADA';
+      if (!['cerrada', 'pagada'].includes(orden.estatus)) estadoTicket = 'NO_PAGADA';
       else if (enGlobal) estadoTicket = 'EN_FACTURA_GLOBAL';
       else if (!dentroPlazo) estadoTicket = 'FUERA_DE_PLAZO';
 

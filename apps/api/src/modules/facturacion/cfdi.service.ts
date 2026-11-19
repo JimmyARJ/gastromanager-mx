@@ -100,7 +100,7 @@ export class CfdiService {
         mensaje: 'No se encontró la orden solicitada.',
       });
     }
-    if (orden.estatus !== 'pagada') {
+    if (!['cerrada', 'pagada'].includes(orden.estatus)) {
       throw new BadRequestException({
         code: 'ORDEN_NO_PAGADA',
         mensaje: 'Solo es posible emitir CFDI para órdenes completamente pagadas.',
