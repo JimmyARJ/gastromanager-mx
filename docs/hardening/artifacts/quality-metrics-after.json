@@ -1,9 +1,9 @@
 {
   "stage": "AFTER_PASO_3",
-  "verifiedAt": "2026-11-19T14:57:24.540Z",
+  "verifiedAt": "2026-11-19T15:05:32.321Z",
   "staticAnalysis": {
     "tool": "ESLint 9.39.5 + typescript-eslint 8.70.0 + Prettier 3.9.6",
-    "filesAnalyzed": 134,
+    "filesAnalyzed": 139,
     "errors": 0,
     "warnings": 130,
     "breakdown": {
@@ -27,10 +27,10 @@
   "coverage": {
     "tool": "Jest 30.5.2 (apps/api)",
     "global": {
-      "statementsPct": 67.91,
-      "branchesPct": 46.96,
-      "functionsPct": 55.6,
-      "linesPct": 67.63
+      "statementsPct": 64.85,
+      "branchesPct": 42.53,
+      "functionsPct": 55.37,
+      "linesPct": 64.46
     },
     "globalFloor": {
       "statements": 60,
@@ -54,7 +54,8 @@
       "src/common/config/env.validation.ts": 93.33,
       "src/common/utils/log-redactor.ts": 100,
       "src/modules/legal/legal.service.ts": 98.11,
-      "src/modules/facturacion/domain/csd-vault.ts": 88.88
+      "src/modules/facturacion/domain/csd-vault.ts": 88.88,
+      "src/modules/facturacion/domain/cfdi-builder.ts": 97.34
     }
   }
 }

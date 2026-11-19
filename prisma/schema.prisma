@@ -70,6 +70,9 @@ model Tenant {
   cajaMovimientos     CajaMovimiento[]
   aceptacionesLegales AceptacionLegal[]
   emisorFiscal        EmisorFiscal?
+  cfdis               Cfdi[]
+  cfdiOrdenes         CfdiOrden[]
+  cfdiJobs            CfdiJob[]
   folioCounter        FolioCounter?
 
   @@map("tenants")
@@ -450,6 +453,8 @@ model Orden {
   pagos      Pago[]
   propinas   Propina[]
   descuentos Descuento[]
+  cfdis      Cfdi[]
+  cfdiLinks  CfdiOrden[]
 
   @@index([tenantId, estatus, fechaApertura(sort: Desc)])
   @@index([mesaId, estatus])
@@ -904,4 +909,87 @@ model EmisorFiscal {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@map("emisores_fiscales")
+}
+
+model Cfdi {
+  id                     String    @id @default(uuid()) @db.Uuid
+  tenantId               String    @map("tenant_id") @db.Uuid
+  ordenId                BigInt?   @map("orden_id")
+  tipo                   String    @db.VarChar(20)
+  estado                 String    @default("PENDIENTE") @db.VarChar(25)
+  referenciaIdempotencia String    @unique @map("referencia_idempotencia") @db.VarChar(120)
+  serie                  String    @db.VarChar(10)
+  folioFiscal            Int       @map("folio_fiscal")
+  uuidFiscal             String?   @unique @map("uuid_fiscal") @db.VarChar(40)
+  formaPago              String    @map("forma_pago") @db.VarChar(5)
+  metodoPago             String    @default("PUE") @map("metodo_pago") @db.VarChar(5)
+  receptorRfc            String    @map("receptor_rfc") @db.VarChar(13)
+  receptorNombre         String    @map("receptor_nombre") @db.VarChar(255)
+  receptorSnapshot       Json      @map("receptor_snapshot")
+  payloadSnapshot        Json      @map("payload_snapshot")
+  subtotal               Decimal   @db.Decimal(12, 2)
+  descuento              Decimal   @default(0) @db.Decimal(12, 2)
+  impuestos              Decimal   @db.Decimal(12, 2)
+  total                  Decimal   @db.Decimal(12, 2)
+  xmlContent             String?   @map("xml_content") @db.Text
+  xmlSha256              String?   @map("xml_sha256") @db.VarChar(64)
+  pdfBase64              String?   @map("pdf_base64") @db.Text
+  periodoGlobal          Json?     @map("periodo_global")
+  motivoCancelacion      String?   @map("motivo_cancelacion") @db.VarChar(2)
+  folioSustitucion       String?   @map("folio_sustitucion") @db.VarChar(40)
+  acuseCancelacionXml    String?   @map("acuse_cancelacion_xml") @db.Text
+  fechaCancelacion       DateTime? @map("fecha_cancelacion") @db.Timestamptz()
+  intentos               Int       @default(0)
+  ultimoErrorCodigo      String?   @map("ultimo_error_codigo") @db.VarChar(60)
+  ultimoErrorMensaje     String?   @map("ultimo_error_mensaje") @db.Text
+  resultadoIncierto      Boolean   @default(false) @map("resultado_incierto")
+  fechaTimbrado          DateTime? @map("fecha_timbrado") @db.Timestamptz()
+  emitidoPor             Int?      @map("emitido_por")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  tenant       Tenant      @relation(fields: [tenantId], references: [id])
+  orden        Orden?      @relation(fields: [ordenId], references: [id])
+  ordenesLinks CfdiOrden[]
+  job          CfdiJob?
+
+  @@index([tenantId, estado, createdAt(sort: Desc)])
+  @@index([tenantId, receptorRfc])
+  @@map("cfdis")
+}
+
+model CfdiOrden {
+  id        BigInt   @id @default(autoincrement())
+  tenantId  String   @map("tenant_id") @db.Uuid
+  cfdiId    String   @map("cfdi_id") @db.Uuid
+  ordenId   BigInt   @map("orden_id")
+  activa    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  cfdi   Cfdi   @relation(fields: [cfdiId], references: [id])
+  orden  Orden  @relation(fields: [ordenId], references: [id])
+
+  @@unique([cfdiId, ordenId])
+  @@index([tenantId, ordenId, activa])
+  @@map("cfdi_ordenes")
+}
+
+model CfdiJob {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  cfdiId           String   @unique @map("cfdi_id") @db.Uuid
+  estado           String   @default("PENDIENTE") @db.VarChar(20)
+  intentos         Int      @default(0)
+  maxIntentos      Int      @default(5) @map("max_intentos")
+  proximoIntentoEn DateTime @default(now()) @map("proximo_intento_en") @db.Timestamptz()
+  ultimoError      String?  @map("ultimo_error") @db.Text
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  cfdi   Cfdi   @relation(fields: [cfdiId], references: [id])
+
+  @@index([tenantId, estado, proximoIntentoEn])
+  @@map("cfdi_jobs")
 }

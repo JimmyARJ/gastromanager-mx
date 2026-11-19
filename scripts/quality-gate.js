@@ -46,6 +46,7 @@ const CRITICAL_MODULES = [
   'src/common/utils/log-redactor.ts',
   'src/modules/legal/legal.service.ts',
   'src/modules/facturacion/domain/csd-vault.ts',
+  'src/modules/facturacion/domain/cfdi-builder.ts',
 ];
 
 const GLOBAL_COVERAGE_FLOOR = {

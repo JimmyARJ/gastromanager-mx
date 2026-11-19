@@ -50,3 +50,9 @@ El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se 
 | `PATCH /facturacion/productos/datos-fiscales/masivo` | `facturacion:configurar` (Auditado) | ✅ | ❌ | ❌ | ❌ | ❌ |
 | `GET /facturacion/clientes` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
 | `POST /facturacion/clientes` | `facturacion:emitir` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `POST /facturacion/ordenes/:ordenId/emitir` | `facturacion:emitir` (Auditado `TIMBRAR_CFDI`) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `GET /facturacion/cfdis` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `GET /facturacion/cfdis/:id` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `POST /facturacion/cfdis/:id/reintentar` | `facturacion:emitir` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `GET /facturacion/cfdis/:id/xml` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `GET /facturacion/cfdis/:id/pdf` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
