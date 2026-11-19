@@ -69,6 +69,7 @@ model Tenant {
   refreshTokens       RefreshToken[]
   cajaMovimientos     CajaMovimiento[]
   aceptacionesLegales AceptacionLegal[]
+  emisorFiscal        EmisorFiscal?
   folioCounter        FolioCounter?
 
   @@map("tenants")
@@ -333,6 +334,9 @@ model Producto {
   esInventariable Boolean   @default(false) @map("es_inventariable")
   ivaIncluido     Boolean   @default(true) @map("iva_incluido")
   iepsTasa        Decimal   @default(0) @map("ieps_tasa") @db.Decimal(5, 4)
+  claveProdServ   String?   @map("clave_prod_serv") @db.VarChar(8)
+  claveUnidad     String?   @map("clave_unidad") @db.VarChar(5)
+  objetoImp       String?   @map("objeto_imp") @db.VarChar(2)
   tiempoPrepMin   Int?      @map("tiempo_prep_min")
   disponible      Boolean   @default(true)
   orden           Int       @default(0)
@@ -847,4 +851,57 @@ model AceptacionLegal {
   @@unique([tenantId, tipo, version])
   @@index([tenantId, personalId])
   @@map("aceptaciones_legales")
+}
+
+// ═══════════════════════════════════════════════════════
+// CAPA 8: FACTURACIÓN CFDI 4.0 (SPRINT 4)
+// ═══════════════════════════════════════════════════════
+
+model SatCatalogo {
+  id          Int      @id @default(autoincrement())
+  catalogo    String   @db.VarChar(40)
+  clave       String   @db.VarChar(20)
+  descripcion String   @db.VarChar(255)
+  extraJson   Json?    @map("extra_json")
+  version     String   @default("SAT-CFDI40-2025.1") @db.VarChar(30)
+  vigente     Boolean  @default(true)
+
+  @@unique([catalogo, clave])
+  @@index([catalogo, vigente])
+  @@map("sat_catalogos")
+}
+
+model EmisorFiscal {
+  id                   Int       @id @default(autoincrement())
+  tenantId             String    @unique @map("tenant_id") @db.Uuid
+  rfc                  String    @db.VarChar(13)
+  razonSocial          String    @map("razon_social") @db.VarChar(255)
+  regimenFiscal        String    @map("regimen_fiscal") @db.VarChar(5)
+  codigoPostal         String    @map("codigo_postal") @db.VarChar(5)
+  serie                String    @default("A") @db.VarChar(10)
+  siguienteFolio       Int       @default(1) @map("siguiente_folio")
+  serieGlobal          String    @default("G") @map("serie_global") @db.VarChar(10)
+  siguienteFolioGlobal Int       @default(1) @map("siguiente_folio_global")
+  periodicidadGlobal   String    @default("04") @map("periodicidad_global") @db.VarChar(2)
+  plazoAutofacturaModo String    @default("FIN_MES") @map("plazo_autofactura_modo") @db.VarChar(30)
+  plazoAutofacturaDias Int?      @map("plazo_autofactura_dias")
+  claveProdServDefault String    @default("90101501") @map("clave_prod_serv_default") @db.VarChar(8)
+  claveUnidadDefault   String    @default("E48") @map("clave_unidad_default") @db.VarChar(5)
+  objetoImpDefault     String    @default("02") @map("objeto_imp_default") @db.VarChar(2)
+  csdModoCustodia      String    @default("NO_CARGADO") @map("csd_modo_custodia") @db.VarChar(25)
+  csdNoCertificado     String?   @map("csd_no_certificado") @db.VarChar(40)
+  csdVigenteDesde      DateTime? @map("csd_vigente_desde") @db.Timestamptz()
+  csdVigenteHasta      DateTime? @map("csd_vigente_hasta") @db.Timestamptz()
+  csdPacRef            String?   @map("csd_pac_ref") @db.VarChar(120)
+  csdCerCifrado        String?   @map("csd_cer_cifrado") @db.Text
+  csdKeyCifrado        String?   @map("csd_key_cifrado") @db.Text
+  csdPasswordCifrado   String?   @map("csd_password_cifrado") @db.Text
+  csdKeyVersion        String?   @map("csd_key_version") @db.VarChar(10)
+  activo               Boolean   @default(true)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("emisores_fiscales")
 }

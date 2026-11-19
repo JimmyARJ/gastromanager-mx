@@ -45,6 +45,7 @@ const CRITICAL_MODULES = [
   'src/common/config/env.validation.ts',
   'src/common/utils/log-redactor.ts',
   'src/modules/legal/legal.service.ts',
+  'src/modules/facturacion/domain/csd-vault.ts',
 ];
 
 const GLOBAL_COVERAGE_FLOOR = {

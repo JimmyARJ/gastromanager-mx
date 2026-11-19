@@ -43,3 +43,10 @@ El sistema implementa el *Principio de Mínimo Privilegio*. La autorización se 
 | `POST /legal/aceptar` | `ordenes:ver` (Auditado `ACEPTAR_TERMINOS`) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `GET /legal/historial` | `personal:admin` | ✅ | ❌ | ❌ | ❌ | ❌ |
 | `POST /legal/versiones` | `personal:admin` (Auditado `NUEVA_VERSION_LEGAL`) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `GET /facturacion/catalogos` | Público (`@Public`) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `GET /facturacion/emisor` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `PUT /facturacion/emisor` | `facturacion:configurar` (Auditado `CONFIG_FISCAL`) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `POST /facturacion/emisor/csd` | `facturacion:configurar` (Auditado `CARGAR_CSD`) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `PATCH /facturacion/productos/datos-fiscales/masivo` | `facturacion:configurar` (Auditado) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `GET /facturacion/clientes` | `facturacion:ver` | ✅ | ✅ | ✅ | ✅ | ❌ |
+| `POST /facturacion/clientes` | `facturacion:emitir` | ✅ | ✅ | ✅ | ✅ | ❌ |

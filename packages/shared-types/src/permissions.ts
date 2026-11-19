@@ -29,6 +29,10 @@ export const PERMISSIONS = [
   'impresoras:ver',
   'impresoras:configurar',
   'imprimir:reimprimir',
+  'facturacion:ver',
+  'facturacion:emitir',
+  'facturacion:cancelar',
+  'facturacion:configurar',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -64,6 +68,9 @@ export const ROLES_DEFAULT: Record<string, string[]> = {
     'impresoras:ver',
     'impresoras:configurar',
     'imprimir:reimprimir',
+    'facturacion:ver',
+    'facturacion:emitir',
+    'facturacion:cancelar',
   ],
   cajero: [
     'catalogo:ver',
@@ -75,6 +82,8 @@ export const ROLES_DEFAULT: Record<string, string[]> = {
     'caja:movimientos',
     'impresoras:ver',
     'imprimir:reimprimir',
+    'facturacion:ver',
+    'facturacion:emitir',
   ],
   mesero: [
     'catalogo:ver',
@@ -84,6 +93,8 @@ export const ROLES_DEFAULT: Record<string, string[]> = {
     'mesas:ver',
     'mesas:limpiar',
     'impresoras:ver',
+    'facturacion:ver',
+    'facturacion:emitir',
   ],
   cocinero: ['ordenes:ver', 'cocina:ver', 'cocina:operar', 'inventario:merma'],
   bartender: ['ordenes:ver', 'cocina:ver', 'cocina:operar', 'inventario:merma'],

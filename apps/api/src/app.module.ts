@@ -15,6 +15,7 @@ import { BillingModule } from './modules/billing/billing.module';
 import { InventarioModule } from './modules/inventario/inventario.module';
 import { ImpresionModule } from './modules/impresion/impresion.module';
 import { LegalModule } from './modules/legal/legal.module';
+import { FacturacionModule } from './modules/facturacion/facturacion.module';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
@@ -39,6 +40,7 @@ import { LegalAcceptanceGuard } from './modules/legal/guards/legal-acceptance.gu
     InventarioModule,
     ImpresionModule,
     LegalModule,
+    FacturacionModule,
     OperacionesModule,
     ConfiguracionModule,
     CocinaModule,
