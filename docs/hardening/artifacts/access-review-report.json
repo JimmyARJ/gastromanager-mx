@@ -1,0 +1,398 @@
+{
+  "controlId": "CTRL-02-ACCESS-REVIEW",
+  "generatedAt": "2026-11-19T14:34:22.330Z",
+  "tenantsReviewed": 16,
+  "totalAccounts": 21,
+  "activeAccounts": 21,
+  "inactiveOrDeletedAccounts": 0,
+  "anomaliesDetected": 0,
+  "anomalies": [],
+  "accounts": [
+    {
+      "tenantId": "4f55b254-234f-42ad-acc9-572407f1dec1",
+      "tenantSlug": "tacos-el-patron",
+      "personalId": 1,
+      "username": "admin",
+      "nombreCompleto": "Carlos Admin (Dueño)",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "4f55b254-234f-42ad-acc9-572407f1dec1",
+      "tenantSlug": "tacos-el-patron",
+      "personalId": 2,
+      "username": "maria.g",
+      "nombreCompleto": "María García (Gerente)",
+      "rolNombre": "gerente",
+      "permisos": [
+        "billing:ver",
+        "caja:movimientos",
+        "catalogo:editar",
+        "catalogo:ver",
+        "cocina:operar",
+        "cocina:ver",
+        "compras:registrar",
+        "descuentos:autorizar",
+        "impresoras:configurar",
+        "impresoras:ver",
+        "imprimir:reimprimir",
+        "inventario:ajustar",
+        "inventario:editar",
+        "inventario:merma",
+        "inventario:ver",
+        "mesas:limpiar",
+        "mesas:ver",
+        "ordenes:cancelar",
+        "ordenes:crear",
+        "ordenes:descuento",
+        "ordenes:enviar",
+        "ordenes:ver",
+        "pagos:autorizar",
+        "personal:admin",
+        "recetas:editar",
+        "reportes:ver",
+        "turnos:abrir",
+        "turnos:cerrar"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "4f55b254-234f-42ad-acc9-572407f1dec1",
+      "tenantSlug": "tacos-el-patron",
+      "personalId": 3,
+      "username": "pedro.m",
+      "nombreCompleto": "Pedro Martínez (Mesero)",
+      "rolNombre": "mesero",
+      "permisos": [
+        "catalogo:ver",
+        "impresoras:ver",
+        "mesas:limpiar",
+        "mesas:ver",
+        "ordenes:crear",
+        "ordenes:enviar",
+        "ordenes:ver"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "4f55b254-234f-42ad-acc9-572407f1dec1",
+      "tenantSlug": "tacos-el-patron",
+      "personalId": 4,
+      "username": "juan.c",
+      "nombreCompleto": "Juan Cocinero (KDS)",
+      "rolNombre": "cocinero",
+      "permisos": [
+        "ordenes:ver",
+        "cocina:ver",
+        "cocina:operar",
+        "inventario:merma"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "4f55b254-234f-42ad-acc9-572407f1dec1",
+      "tenantSlug": "tacos-el-patron",
+      "personalId": 8,
+      "username": "laura.c",
+      "nombreCompleto": "Laura Cajera (Caja)",
+      "rolNombre": "cajero",
+      "permisos": [
+        "caja:movimientos",
+        "catalogo:ver",
+        "impresoras:ver",
+        "imprimir:reimprimir",
+        "mesas:ver",
+        "ordenes:ver",
+        "pagos:autorizar",
+        "turnos:abrir",
+        "turnos:cerrar"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "4f55b254-234f-42ad-acc9-572407f1dec1",
+      "tenantSlug": "tacos-el-patron",
+      "personalId": 35,
+      "username": "filo",
+      "nombreCompleto": "Filomeno",
+      "rolNombre": "mesero",
+      "permisos": [
+        "catalogo:ver",
+        "impresoras:ver",
+        "mesas:limpiar",
+        "mesas:ver",
+        "ordenes:crear",
+        "ordenes:enviar",
+        "ordenes:ver"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "9bbca350-f316-426b-b5b6-3bebd3fbc7f9",
+      "tenantSlug": "restaurante-test-1793748031537",
+      "personalId": 36,
+      "username": "admin_1793748031537",
+      "nombreCompleto": "Admin Test",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "ef2b78ad-fd2b-427e-ac16-230dc30e9139",
+      "tenantSlug": "restaurante-test-1793750026629",
+      "personalId": 37,
+      "username": "admin_1793750026629",
+      "nombreCompleto": "Admin Test",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "666f5407-ea13-43a2-86ca-c47d71df696d",
+      "tenantSlug": "rest-s3a-1793798526452",
+      "personalId": 38,
+      "username": "admin_s3a",
+      "nombreCompleto": "Admin S3 A",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "f7ee29db-b5b2-4027-9f97-39968df733e1",
+      "tenantSlug": "rest-s3b-1793798526452",
+      "personalId": 39,
+      "username": "admin_s3b",
+      "nombreCompleto": "Admin S3 B",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "2c21afcd-b701-48b8-a18a-14f0a8b5e624",
+      "tenantSlug": "rest-s3a-1793798700503",
+      "personalId": 40,
+      "username": "admin_s3a",
+      "nombreCompleto": "Admin S3 A",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "c5418c06-9544-43a4-87e1-ae355e6b51bd",
+      "tenantSlug": "rest-s3b-1793798700503",
+      "personalId": 41,
+      "username": "admin_s3b",
+      "nombreCompleto": "Admin S3 B",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "813c2945-4156-4c0c-b1a3-9344dfe975d4",
+      "tenantSlug": "rest-s3a-1793798800992",
+      "personalId": 42,
+      "username": "admin_s3a",
+      "nombreCompleto": "Admin S3 A",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "bf8c49f4-bf4d-4665-a704-d7c7d48a026b",
+      "tenantSlug": "rest-s3b-1793798800992",
+      "personalId": 43,
+      "username": "admin_s3b",
+      "nombreCompleto": "Admin S3 B",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "f6a571a0-c4c4-4fb5-bb9c-2d9d2542d72e",
+      "tenantSlug": "rest-s3a-1793798961917",
+      "personalId": 44,
+      "username": "admin_s3a",
+      "nombreCompleto": "Admin S3 A",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "fc53aa37-aa36-4d98-b426-d7e2cd4343d3",
+      "tenantSlug": "rest-s3b-1793798961917",
+      "personalId": 45,
+      "username": "admin_s3b",
+      "nombreCompleto": "Admin S3 B",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "6a10aac0-02c4-47d2-a642-608f1f24495d",
+      "tenantSlug": "rest-s3a-1793799051218",
+      "personalId": 46,
+      "username": "admin_s3a",
+      "nombreCompleto": "Admin S3 A",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "5e1c8dce-c50f-4c4a-9d8f-093d86c87884",
+      "tenantSlug": "rest-s3b-1793799051218",
+      "personalId": 47,
+      "username": "admin_s3b",
+      "nombreCompleto": "Admin S3 B",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "10b1e373-f1e3-4b44-8d66-901a7b0d5787",
+      "tenantSlug": "rest-s3a-1793799606684",
+      "personalId": 48,
+      "username": "admin_s3a",
+      "nombreCompleto": "Admin S3 A",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "25e2004c-444d-4d3d-8c3a-8b8e130120ea",
+      "tenantSlug": "rest-s3b-1793799606684",
+      "personalId": 49,
+      "username": "admin_s3b",
+      "nombreCompleto": "Admin S3 B",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    },
+    {
+      "tenantId": "d479ceba-67eb-48cb-96ac-3a63297ce33f",
+      "tenantSlug": "restaurante-test-1793799615528",
+      "personalId": 50,
+      "username": "admin_1793799615528",
+      "nombreCompleto": "Admin Test",
+      "rolNombre": "admin",
+      "permisos": [
+        "*"
+      ],
+      "activo": true,
+      "eliminado": false,
+      "bloqueado": false,
+      "tokenVersion": 1,
+      "familiasRefreshActivas": 0
+    }
+  ]
+}

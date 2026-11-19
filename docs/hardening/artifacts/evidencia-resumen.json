@@ -1,0 +1,24 @@
+{
+    "generatedAtUtc":  "2026-11-19T14:34:42.8009239Z",
+    "startedAtUtc":  "2026-11-19T14:33:45.7503406Z",
+    "gitBranch":  "feat/sprint-h-hardening",
+    "gitCommit":  "2b2daa1",
+    "bomCheck":  "PASS",
+    "secretScan":  "PASS",
+    "qualityGate":  "PASS",
+    "accessReview":  "PASS",
+    "accessReviewReport":  "docs/hardening/artifacts/access-review-report.json",
+    "qualityMetricsReport":  "docs/hardening/artifacts/quality-metrics-after.json",
+    "pnpmAuditStatus":  "ok",
+    "pnpmAuditProdCounts":  {
+                                "low":  2,
+                                "critical":  4,
+                                "info":  0,
+                                "moderate":  9,
+                                "high":  11
+                            },
+    "rlsAndLegalE2E":  "PASS",
+    "simulatedRestoreRtoSec":  19.26,
+    "rtoObjectiveSec":  1800,
+    "rtoWithinObjective":  true
+}
