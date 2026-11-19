@@ -2,6 +2,7 @@ import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from
 import { Request, Response } from 'express';
 import { ClsService } from 'nestjs-cls';
 import { randomUUID } from 'crypto';
+import { redactSensitiveData } from '../utils/log-redactor';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -52,17 +53,20 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
 
     const tenantId = this.cls.get<string>('TENANT_ID') || 'NoTenant';
-    const logData = {
+    const logData = redactSensitiveData({
       tenantId,
       requestId,
       method: request.method,
       url: request.url,
       status,
       message,
-    };
+    }) as Record<string, unknown>;
 
     if (status >= 500) {
-      const stack = exception instanceof Error ? exception.stack : undefined;
+      const stack =
+        exception instanceof Error
+          ? (redactSensitiveData(exception.stack) as string | undefined)
+          : undefined;
       console.error(JSON.stringify({ level: 'error', ...logData, stack }));
     } else {
       console.info(JSON.stringify({ level: 'warn', ...logData }));

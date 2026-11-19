@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/co
 import * as bcrypt from 'bcrypt';
 import * as jwt from 'jsonwebtoken';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RegisterTenantDto, LoginDto, PinLoginDto } from './dto';
@@ -18,6 +19,8 @@ interface TenantLookupRow {
   activo: boolean;
 }
 
+const MAX_ADMIN_CONCURRENT_SESSIONS = 3;
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -25,6 +28,45 @@ export class AuthService {
     private readonly config: ConfigService,
     private readonly audit: AuditService,
   ) {}
+
+  private async enforceAdminSessionLimit(
+    tx: Prisma.TransactionClient,
+    payload: JwtUserPayload,
+  ): Promise<string[]> {
+    const isAdminOrGerente = payload.rol === 'admin' || payload.rol === 'gerente';
+    if (!isAdminOrGerente) {
+      return [];
+    }
+
+    const tokensActivos = await tx.refreshToken.findMany({
+      where: {
+        personalId: payload.sub,
+        revocado: false,
+        expiraEn: { gt: new Date() },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { familia: true },
+    });
+
+    const familiasUnicas = Array.from(new Set(tokensActivos.map((t) => t.familia)));
+    if (familiasUnicas.length < MAX_ADMIN_CONCURRENT_SESSIONS) {
+      return [];
+    }
+
+    const familiasARevocar = familiasUnicas.slice(
+      0,
+      familiasUnicas.length - (MAX_ADMIN_CONCURRENT_SESSIONS - 1),
+    );
+    await tx.refreshToken.updateMany({
+      where: {
+        personalId: payload.sub,
+        familia: { in: familiasARevocar },
+      },
+      data: { revocado: true },
+    });
+
+    return familiasARevocar;
+  }
 
   private async generateTokens(
     payload: JwtUserPayload,
@@ -44,8 +86,9 @@ export class AuthService {
     const refreshToken = jwt.sign(rtPayload, secret, { expiresIn: '12h' });
     const hashToken = await bcrypt.hash(refreshToken, 10);
 
-    await this.prisma.runAsTenant(payload.tenantId, (tx) =>
-      tx.refreshToken.create({
+    const familiasRevocadas = await this.prisma.runAsTenant(payload.tenantId, async (tx) => {
+      const revocadas = familiaExistente ? [] : await this.enforceAdminSessionLimit(tx, payload);
+      await tx.refreshToken.create({
         data: {
           id: rtId,
           tenantId: payload.tenantId,
@@ -54,8 +97,21 @@ export class AuthService {
           hashToken,
           expiraEn: new Date(Date.now() + 12 * 60 * 60 * 1000),
         },
-      }),
-    );
+      });
+      return revocadas;
+    });
+
+    if (familiasRevocadas.length > 0) {
+      await this.audit.record(
+        payload.sub,
+        'LIMITE_SESION_ADMIN',
+        'refresh_tokens',
+        familiasRevocadas.join(',').slice(0, 50),
+        null,
+        { familiasRevocadas, maxSesiones: MAX_ADMIN_CONCURRENT_SESSIONS },
+        payload.tenantId,
+      );
+    }
 
     return { token: accessToken, refreshToken };
   }

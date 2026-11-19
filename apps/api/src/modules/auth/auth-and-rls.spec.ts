@@ -401,6 +401,38 @@ describe('Seguridad: AuthService, AuthGuard, PermissionsGuard y PrismaService RL
       await authService.logout(firstRefresh.tokens.refreshToken);
       const profile = await authService.getProfile(1, '00000000-0000-0000-0000-000000000010');
       expect(profile?.username).toBe('admin');
+
+      // 7) Límite de 3 sesiones concurrentes para rol admin/gerente: al abrir una 4.ª sesión revoca la familia más antigua
+      txMock.refreshToken.findMany.mockResolvedValueOnce([
+        { familia: 'fam-oldest-1' },
+        { familia: 'fam-oldest-1' },
+        { familia: 'fam-active-2' },
+        { familia: 'fam-active-3' },
+      ]);
+      await authService.login({
+        slug: 'taqueria-test',
+        username: 'admin',
+        password: 'Secret123!',
+      });
+      expect(txMock.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: {
+          personalId: 1,
+          familia: { in: ['fam-oldest-1'] },
+        },
+        data: { revocado: true },
+      });
+      expect(auditMock.record).toHaveBeenCalledWith(
+        1,
+        'LIMITE_SESION_ADMIN',
+        'refresh_tokens',
+        'fam-oldest-1',
+        null,
+        expect.objectContaining({
+          familiasRevocadas: ['fam-oldest-1'],
+          maxSesiones: 3,
+        }),
+        '00000000-0000-0000-0000-000000000010',
+      );
     });
   });
 
