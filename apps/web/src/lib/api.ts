@@ -1089,4 +1089,169 @@ export const api = {
         body: documentos ? { documentos } : {},
       }),
   },
+  facturacion: {
+    catalogos: (catalogo?: string) =>
+      request<Record<string, Array<{ clave: string; descripcion: string }>>>(
+        `/facturacion/catalogos${catalogo ? `?catalogo=${encodeURIComponent(catalogo)}` : ''}`,
+      ),
+    emisor: () =>
+      request<{
+        id: number;
+        rfc: string;
+        razonSocial: string;
+        regimenFiscal: string;
+        codigoPostal: string;
+        serie: string;
+        siguienteFolio: number;
+        serieGlobal: string;
+        siguienteFolioGlobal: number;
+        periodicidadGlobal: '01' | '02' | '03' | '04';
+        plazoAutofacturaModo: 'FIN_MES' | 'DIAS_NATURALES';
+        plazoAutofacturaDias: number | null;
+        claveProdServDefault: string;
+        claveUnidadDefault: string;
+        objetoImpDefault: '01' | '02' | '03';
+        csdModoCustodia: string;
+        csdCargado: boolean;
+        csdNoCertificado: string | null;
+      } | null>('/facturacion/emisor'),
+    guardarEmisor: (data: Record<string, unknown>) =>
+      request<Record<string, unknown>>('/facturacion/emisor', { method: 'PUT', body: data }),
+    cargarCsd: (data: {
+      cerBase64: string;
+      keyBase64: string;
+      csdPassword: string;
+      noCertificado?: string;
+    }) =>
+      request<Record<string, unknown>>('/facturacion/emisor/csd', { method: 'POST', body: data }),
+    actualizarProductosMasivo: (
+      items: Array<{
+        productoId: number;
+        claveProdServ: string;
+        claveUnidad: string;
+        objetoImp: '01' | '02' | '03';
+      }>,
+    ) =>
+      request<{ actualizados: number }>('/facturacion/productos/datos-fiscales/masivo', {
+        method: 'PATCH',
+        body: { items },
+      }),
+    clientes: (search?: string) =>
+      request<
+        Array<{
+          id: number;
+          rfc: string;
+          razonSocial: string;
+          regimenFiscal: string;
+          usoCfdi: string;
+          codigoPostal: string;
+          correo: string;
+        }>
+      >(`/facturacion/clientes${search ? `?search=${encodeURIComponent(search)}` : ''}`),
+    guardarCliente: (data: {
+      rfc: string;
+      razonSocial: string;
+      regimenFiscal: string;
+      usoCfdi: string;
+      codigoPostal: string;
+      correo?: string;
+    }) => request<unknown>('/facturacion/clientes', { method: 'POST', body: data }),
+    emitirOrden: (
+      ordenId: string | number,
+      data: {
+        rfc: string;
+        nombre: string;
+        codigoPostal: string;
+        regimenFiscal: string;
+        usoCfdi: string;
+        correo?: string;
+        guardarCliente?: boolean;
+      },
+    ) =>
+      request<{
+        id: string;
+        estado: string;
+        serie: string;
+        folioFiscal: number;
+        uuidFiscal: string | null;
+        total: string;
+        ultimoErrorMensaje?: string | null;
+      }>(`/facturacion/ordenes/${ordenId}/emitir`, { method: 'POST', body: data }),
+    qrOrden: (ordenId: string | number) =>
+      request<{ token: string; url: string }>(`/facturacion/ordenes/${ordenId}/qr-token`),
+    cfdis: (filtros?: { estado?: string; rfc?: string; desde?: string; hasta?: string }) => {
+      const p = new URLSearchParams();
+      if (filtros?.estado) p.set('estado', filtros.estado);
+      if (filtros?.rfc) p.set('rfc', filtros.rfc);
+      if (filtros?.desde) p.set('desde', filtros.desde);
+      if (filtros?.hasta) p.set('hasta', filtros.hasta);
+      const qs = p.toString();
+      return request<
+        Array<{
+          id: string;
+          ordenId: string | null;
+          tipo: string;
+          estado: string;
+          serie: string;
+          folioFiscal: number;
+          uuidFiscal: string | null;
+          formaPago: string;
+          receptorRfc: string;
+          receptorNombre: string;
+          total: string;
+          intentos: number;
+          ultimoErrorCodigo: string | null;
+          ultimoErrorMensaje: string | null;
+          motivoCancelacion: string | null;
+          fechaTimbrado: string | null;
+          createdAt: string;
+        }>
+      >(`/facturacion/cfdis${qs ? `?${qs}` : ''}`);
+    },
+    reintentarCfdi: (id: string) =>
+      request<unknown>(`/facturacion/cfdis/${id}/reintentar`, { method: 'POST' }),
+    cancelarCfdi: (
+      id: string,
+      data: { motivo: '01' | '02' | '03' | '04'; folioSustitucion?: string; notas?: string },
+    ) =>
+      request<{ mensaje: string; requiereAceptacionReceptor: boolean }>(
+        `/facturacion/cfdis/${id}/cancelar`,
+        { method: 'POST', body: data },
+      ),
+    estatusSat: (id: string) =>
+      request<{
+        uuidFiscal: string;
+        estadoLocal: string;
+        sat: { estado: string; esCancelable: string; estatusCancelacion: string | null };
+      }>(`/facturacion/cfdis/${id}/estatus-sat`),
+    conciliarGlobal: (fechaInicio: string, fechaFin: string) =>
+      request<{
+        ordenesCobradasCount: number;
+        ordenesIndividualesCount: number;
+        ordenesEnGlobalCount: number;
+        ordenesPendientesCount: number;
+        totalVentasCobradas: string;
+        totalFacturadoIndividual: string;
+        totalFacturadoGlobal: string;
+        totalPendienteGlobal: string;
+        cuadreExacto: boolean;
+      }>(
+        `/facturacion/global/conciliacion?fechaInicio=${encodeURIComponent(fechaInicio)}&fechaFin=${encodeURIComponent(fechaFin)}`,
+      ),
+    emitirGlobal: (data: {
+      periodicidad: '01' | '02' | '03' | '04';
+      mes: string;
+      anio: number;
+      fechaInicio: string;
+      fechaFin: string;
+    }) =>
+      request<{ ordenesIncluidas: number; cfdi: { uuidFiscal: string | null; total: string } }>(
+        '/facturacion/global/emitir',
+        { method: 'POST', body: data },
+      ),
+    xmlUrl: (id: string) => `${API_URL}/facturacion/cfdis/${id}/xml`,
+    pdfUrl: (id: string) => `${API_URL}/facturacion/cfdis/${id}/pdf`,
+    exportZipUrl: (anio: number, mes: string) =>
+      `${API_URL}/facturacion/exportacion/mensual?anio=${anio}&mes=${encodeURIComponent(mes)}`,
+  },
 };

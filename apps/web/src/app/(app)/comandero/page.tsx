@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { cn, formatMXN } from '@/lib/utils';
 import { CobroModal, CobroSubmitPayload } from '@/components/comandero/cobro-modal';
 import { TicketImpreso, TicketOrdenData } from '@/components/impresion/ticket';
+import { FacturarOrdenModal } from '@/components/facturacion/facturar-orden-modal';
 import { ExactDecimal } from '@gastromanager/shared-types';
 import {
   enqueueOutboxMutation,
@@ -699,6 +700,7 @@ export default function ComanderoPage() {
 
   const [ticketImprimible, setTicketImprimible] = useState<TicketOrdenData | null>(null);
   const [imprimiendoTicket, setImprimiendoTicket] = useState(false);
+  const [facturarOrdenId, setFacturarOrdenId] = useState<string | null>(null);
 
   const handleImprimirTicket = async (orden: OrdenResponse, esReimpresion: boolean) => {
     setImprimiendoTicket(true);
@@ -983,6 +985,13 @@ export default function ComanderoPage() {
                             className="touch-action flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 py-2 text-[11px] font-semibold text-amber-300 transition-all"
                           >
                             <RefreshCw size={12} /> Reimprimir
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFacturarOrdenId(String(ord.id))}
+                            className="col-span-2 touch-action flex items-center justify-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-500/15 hover:bg-indigo-500/25 py-2 text-[11px] font-semibold text-indigo-200 transition-all"
+                          >
+                            Facturar (CFDI 4.0)
                           </button>
                         </div>
                       </div>
@@ -1631,6 +1640,12 @@ export default function ComanderoPage() {
           }}
         />
       )}
+
+      <FacturarOrdenModal
+        open={facturarOrdenId !== null}
+        ordenIdInicial={facturarOrdenId ?? ''}
+        onClose={() => setFacturarOrdenId(null)}
+      />
     </div>
   );
 }

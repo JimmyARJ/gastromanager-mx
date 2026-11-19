@@ -16,6 +16,7 @@ import {
   Sparkles,
   ShieldAlert,
   Package,
+  FileText,
 } from 'lucide-react';
 import { OfflineStatusBar } from '@/components/offline/offline-status-bar';
 import { LegalAcceptanceModal } from '@/components/legal/legal-acceptance-modal';
@@ -25,6 +26,7 @@ const navItems = [
   { href: '/comandero', label: 'Comandero', icon: ClipboardList },
   { href: '/cocina', label: 'Cocina', icon: UtensilsCrossed },
   { href: '/inventario', label: 'Inventario', icon: Package },
+  { href: '/facturacion', label: 'Facturación', icon: FileText },
   { href: '/configuracion', label: 'Config', icon: Settings },
 ];
 
