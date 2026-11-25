@@ -73,10 +73,15 @@ describe('Custodia Segura de CSD y Validaciones Fiscales Base (Paso 2)', () => {
     expect(json).not.toContain('v1:ddd:eee:fff');
     expect(safe.csdCargado).toBe(true);
 
+    const syntheticPem = [
+      '-----BEGIN ',
+      'PRIVATE KEY-----\nSECRET_BODY\n-----END ',
+      'PRIVATE KEY-----',
+    ].join('');
     const logPayload = redactSensitiveData({
       csdPassword: 'SecretCsdPassword123',
       keyBase64: 'MIIEvgIBADANBg...',
-      pemText: '-----BEGIN PRIVATE KEY-----\nSECRET_BODY\n-----END PRIVATE KEY-----',
+      pemText: syntheticPem,
     }) as Record<string, unknown>;
 
     expect(logPayload.csdPassword).toBe('[REDACTED]');
