@@ -90,7 +90,7 @@ function xmlEsc(str) {
 function parseArgs(argv) {
   const opts = {
     equipo: '[Equipo]',
-    repo: 'https://github.com/jimmy/gastromanager-mx',
+    repo: 'https://github.com/JimmyARJ/gastromanager-mx',
     fecha: new Date().toISOString().slice(0, 10),
   };
   for (const arg of argv.slice(2)) {
@@ -252,7 +252,7 @@ function convertMarkdownTable(tableLines, ctx) {
 function convertMarkdownSection(md, tag, ctx) {
   const lines = md
     .replace(/\r\n/g, '\n')
-    .replace(/https:\/\/github\.com\/jimmy\/gastromanager-mx/g, ctx.repo)
+    .replace(/https:\/\/github\.com\/(?:jimmy|JimmyARJ)\/gastromanager-mx/g, ctx.repo)
     .split('\n');
   const blocks = [
     wPara(wRun(tag.toUpperCase(), { bold: true, color: '2563EB', sz: 18 }), {

@@ -2,7 +2,7 @@
 
 **Asignatura:** Bloque I — Introducción al desarrollo de proyectos con calidad (UNE, IL370)  
 **Proyecto:** GastroManager MX (SaaS Multi-Tenant de Operación Restaurantera en México)  
-**URL del Repositorio Funcional (GitHub):** https://github.com/jimmy/gastromanager-mx  
+**URL del Repositorio Funcional (GitHub):** https://github.com/JimmyARJ/gastromanager-mx  
 **Rama principal de entrega:** `main` (con historial de ingeniería en `chore/sprint-5-produccion` / `feat/sprint-4-cfdi`)
 
 ---

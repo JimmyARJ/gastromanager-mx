@@ -8,7 +8,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 function parseArgs(argv) {
   const opts = {
     equipo: '[Equipo]',
-    repo: 'https://github.com/jimmy/gastromanager-mx',
+    repo: 'https://github.com/JimmyARJ/gastromanager-mx',
     fecha: new Date().toISOString().slice(0, 10),
   };
   for (const arg of argv.slice(2)) {
@@ -63,7 +63,7 @@ function renderTable(tableLines) {
 function markdownToHtml(md, repoUrl) {
   const normalized = md
     .replace(/\r\n/g, '\n')
-    .replace(/https:\/\/github\.com\/jimmy\/gastromanager-mx/g, repoUrl);
+    .replace(/https:\/\/github\.com\/(?:jimmy|JimmyARJ)\/gastromanager-mx/g, repoUrl);
   const lines = normalized.split('\n');
   const out = [];
   let i = 0;

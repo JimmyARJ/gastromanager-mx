@@ -54,7 +54,7 @@ Plataforma SaaS B2B Multi-Tenant para la operación integral de restaurantes en 
 - **Pruebas E2E (PostgreSQL real + RLS):** `pnpm --filter @gastromanager/api test:e2e -- --runInBand`
 - **Generar PDF Académico Consolidado (UNE IL370):**
   ```powershell
-  node scripts/generar-entregable-il370.js --equipo="Equipo" --repo="https://github.com/TU_USUARIO/gastromanager-mx"
+  node scripts/generar-entregable-il370.js --equipo="Equipo" --repo="https://github.com/JimmyARJ/gastromanager-mx"
   ```
 
 ---
