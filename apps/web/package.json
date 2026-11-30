@@ -12,7 +12,7 @@
     "@gastromanager/shared-types": "workspace:*",
     "clsx": "^2.1.1",
     "lucide-react": "^1.48.0",
-    "next": "16.3.4",
+    "next": "16.4.6",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "sonner": "^2.0.8",
